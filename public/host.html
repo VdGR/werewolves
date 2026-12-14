@@ -1,0 +1,71 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#120f17" />
+    <title>Weerwolven — Host controller</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/host.js" defer></script>
+  </head>
+  <body class="host-page controller-page">
+    <main class="host-shell">
+      <header class="brand">
+        <div class="moon large" aria-hidden="true"></div>
+        <div>
+          <p class="eyebrow">Host controller</p>
+          <h1>Weerwolven</h1>
+        </div>
+        <div class="host-status"><span id="connection" class="connection offline">offline</span></div>
+      </header>
+
+      <section class="host-grid">
+        <div class="stage">
+          <div class="phase-card host-phase">
+            <p id="round" class="eyebrow"></p>
+            <h2 id="phase-title">Lobby</h2>
+            <p id="event-message" class="event-message">Laat iedereen de spelerlink openen.</p>
+          </div>
+
+          <div id="lobby-controls" class="card controls">
+            <div class="role-setup">
+              <p class="eyebrow">Spelinstellingen</p>
+              <div class="role-setup-heading">
+                <p id="role-total" class="action-progress">0 rollen gekozen</p>
+                <button id="basic-preset-button" class="ghost small" type="button">Automatisch ingesteld</button>
+              </div>
+              <label class="mode-toggle">
+                <input id="dual-role-mode" type="checkbox" />
+                <span>Twee compatibele rollen per speler</span>
+              </label>
+              <div id="role-picker" class="role-picker"></div>
+            </div>
+            <button id="start-button" class="primary" type="button">Start het spel</button>
+          </div>
+
+          <div id="game-controls" class="card controls hidden">
+            <div>
+              <p class="eyebrow">Acties</p>
+              <p id="action-progress" class="action-progress"></p>
+            </div>
+            <button id="advance-button" class="primary" type="button">Volgende fase</button>
+          </div>
+
+          <div id="winner-card" class="winner-card hidden"></div>
+          <p id="host-error" class="error" role="alert"></p>
+        </div>
+
+        <aside class="card roster-card">
+          <div class="roster-heading">
+            <div>
+              <p class="eyebrow">Spelers</p>
+              <h2 id="player-count">0 spelers</h2>
+            </div>
+            <button id="reset-button" class="danger small" type="button">Nieuw spel</button>
+          </div>
+          <div id="roster" class="roster"></div>
+        </aside>
+      </section>
+    </main>
+  </body>
+</html>

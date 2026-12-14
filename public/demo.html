@@ -1,0 +1,29 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>Weerwolven · evaluatiedemo</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/demo.js" defer></script>
+  </head>
+  <body class="demo-page">
+    <header class="demo-toolbar">
+      <div>
+        <p class="eyebrow">Automatische evaluatie</p>
+        <h1>6 schermen · één dorp</h1>
+      </div>
+      <div class="demo-status">
+        <span id="demo-phase" class="demo-phase-live">Opstarten…</span>
+        <span id="demo-cycle">Spel 1</span>
+      </div>
+      <div class="demo-controls">
+        <label>Snelheid <input id="demo-speed" type="range" min="1" max="8" value="2" /></label>
+        <button id="demo-pause" class="ghost small" type="button">Pauzeer</button>
+        <button id="demo-restart" class="primary small" type="button">Nieuw random spel</button>
+      </div>
+    </header>
+    <main id="demo-grid" class="demo-grid four-player-demo" aria-live="polite"></main>
+    <div id="demo-error" class="demo-error hidden" role="alert"></div>
+  </body>
+</html>

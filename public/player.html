@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <meta name="theme-color" content="#120f17" />
+    <title>Weerwolven</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/player.js" defer></script>
+  </head>
+  <body class="player-page">
+    <main class="phone-shell">
+      <header class="brand compact">
+        <div class="moon" aria-hidden="true"></div>
+        <div>
+          <p class="eyebrow">LAN party game</p>
+          <h1>Weerwolven</h1>
+        </div>
+        <span id="connection" class="connection offline">offline</span>
+      </header>
+
+      <section id="join-view" class="card join-card">
+        <p class="eyebrow">Welkom in het dorp</p>
+        <h2>Hoe heet jij?</h2>
+        <form id="join-form">
+          <label for="name">Naam</label>
+          <input id="name" name="name" maxlength="24" autocomplete="name" placeholder="Jouw naam" required />
+          <div class="avatar-picker">
+            <div id="avatar-preview" class="avatar avatar-preview">
+              <span aria-hidden="true">☺</span>
+              <img id="avatar-preview-image" class="hidden" alt="Voorbeeld van je avatar" />
+            </div>
+            <div>
+              <label for="avatar-input" class="ghost avatar-input-label">Neem of kies een foto</label>
+              <input id="avatar-input" class="visually-hidden" type="file" accept="image/*" capture="user" />
+              <p id="avatar-status" class="avatar-status">Optioneel · gezichtscrop gebeurt op de laptop</p>
+            </div>
+          </div>
+          <button type="submit" class="primary">Sluit aan</button>
+        </form>
+        <p id="join-error" class="error" role="alert"></p>
+        <details class="resume-details">
+          <summary>Ik was al verbonden</summary>
+          <form id="resume-form">
+            <label for="resume-name">Naam</label>
+            <input id="resume-name" name="name" maxlength="24" autocomplete="name" placeholder="Jouw naam" required />
+            <label for="resume-code-input">Herstelcode</label>
+            <input id="resume-code-input" name="resumeCode" inputmode="numeric" pattern="[0-9]{6}" maxlength="6" placeholder="123456" required />
+            <button type="submit" class="ghost">Verbind opnieuw</button>
+          </form>
+          <p id="resume-error" class="error" role="alert"></p>
+        </details>
+      </section>
+
+      <section id="game-view" class="hidden">
+        <div class="phase-card">
+          <p id="round" class="eyebrow"></p>
+          <h2 id="phase-title"></h2>
+          <p id="instruction" class="instruction"></p>
+        </div>
+
+        <div id="session-card" class="session-card">
+          <div>
+            <span class="eyebrow">Herstelcode</span>
+            <p>Gebruik deze code met je naam op een andere gsm.</p>
+          </div>
+          <strong id="resume-code"></strong>
+        </div>
+
+        <div id="role-card" class="role-card hidden">
+          <div id="role-cover" class="role-cover">
+            <div class="role-cover-mark" aria-hidden="true">?</div>
+            <p class="eyebrow">Geheime informatie</p>
+            <h3 id="role-cover-title">Jouw rol ligt klaar</h3>
+            <p class="muted">Zorg dat niemand op je scherm kijkt.</p>
+            <button id="reveal-role-button" class="primary" type="button">Toon mijn rol</button>
+          </div>
+          <div id="role-private" class="role-private hidden">
+            <div class="role-private-heading">
+              <p class="eyebrow">Jouw geheime rol</p>
+              <button id="hide-role-button" class="ghost small" type="button">Verberg</button>
+            </div>
+            <div id="role-list" class="role-list"></div>
+            <p id="teammates" class="teammates muted"></p>
+          </div>
+        </div>
+
+        <div id="vision-card" class="vision-card hidden"></div>
+
+        <section id="action-card" class="card hidden">
+          <p class="eyebrow">Maak je keuze</p>
+          <div id="targets" class="target-list"></div>
+          <p id="action-status" class="muted"></p>
+        </section>
+
+        <section class="card village-card">
+          <p class="eyebrow">Het dorp</p>
+          <div id="players" class="player-chips"></div>
+        </section>
+      </section>
+    </main>
+  </body>
+</html>

@@ -1,0 +1,72 @@
+<!doctype html>
+<html lang="nl">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#120f17" />
+    <title>Weerwolven — Village display</title>
+    <link rel="stylesheet" href="/styles.css" />
+    <script src="/display.js" defer></script>
+  </head>
+  <body class="display-page">
+    <main class="display-shell">
+      <header class="brand display-brand">
+        <div class="moon large" aria-hidden="true"></div>
+        <div>
+          <p class="eyebrow">Het dorp</p>
+          <h1>Weerwolven</h1>
+        </div>
+        <div class="display-tools">
+          <span id="connection" class="connection offline">offline</span>
+          <button id="sound-button" class="ghost small" type="button">Geluid aanzetten</button>
+          <button id="fullscreen-button" class="ghost small" type="button">Volledig scherm</button>
+        </div>
+      </header>
+
+      <section class="display-stage">
+        <div id="sky" class="display-sky night">
+          <p id="round" class="eyebrow"></p>
+          <h2 id="phase-title">Lobby</h2>
+          <p id="event-message" class="event-message">Scan of open de spelerlink op je gsm.</p>
+          <section id="join-panel" class="join-panel hidden">
+            <div class="qr-card player-qr-card">
+              <p class="eyebrow">Spelers</p>
+              <h3>Scan om mee te spelen</h3>
+              <div id="player-qr" class="qr-code"></div>
+              <p id="player-url" class="qr-url"></p>
+            </div>
+            <div class="qr-card host-qr-card">
+              <p class="eyebrow">Spelleider</p>
+              <h3>Host controller</h3>
+              <div id="host-qr-placeholder" class="host-qr-placeholder">
+                <span>Privé</span>
+                <button id="show-host-qr" class="ghost" type="button">Toon host-QR 20 sec.</button>
+              </div>
+              <div id="host-qr-private" class="hidden">
+                <div id="host-qr" class="qr-code"></div>
+                <p id="host-url" class="qr-url secret-url"></p>
+              </div>
+            </div>
+          </section>
+          <p id="network-help" class="network-help hidden"></p>
+          <div id="village-scene" class="village-scene hidden" aria-label="Inwoners van het dorp"></div>
+          <div id="winner-card" class="winner-card hidden"></div>
+        </div>
+
+        <aside class="card display-roster">
+          <p class="eyebrow">Inwoners</p>
+          <h3 id="player-count">0 spelers</h3>
+          <div id="roster" class="display-player-grid"></div>
+        </aside>
+      </section>
+    </main>
+    <div id="character-event" class="character-event hidden" role="status" aria-live="assertive">
+      <div class="event-moon" aria-hidden="true"></div>
+      <div id="event-avatar" class="avatar event-avatar"></div>
+      <div class="claw-marks" aria-hidden="true"><i></i><i></i><i></i></div>
+      <p id="character-event-kicker" class="eyebrow"></p>
+      <h2 id="character-event-name"></h2>
+      <p id="character-event-text"></p>
+    </div>
+  </body>
+</html>

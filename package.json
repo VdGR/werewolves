@@ -1,0 +1,21 @@
+{
+  "name": "lan-werewolves",
+  "version": "0.1.0",
+  "private": true,
+  "description": "A local-network Werewolves game with phone controllers and a shared laptop display.",
+  "scripts": {
+    "postinstall": "node scripts/ensure-face-model.js",
+    "start": "node server.js",
+    "demo": "node demo-runner.js",
+    "test": "node --test"
+  },
+  "engines": {
+    "node": ">=20.9"
+  },
+  "dependencies": {
+    "@tensorflow-models/blazeface": "0.1.0",
+    "@tensorflow/tfjs": "4.22.0",
+    "qrcode": "1.5.4",
+    "sharp": "0.35.6"
+  }
+}
