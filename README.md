@@ -80,6 +80,8 @@ The Python server fully processes the Witch and Cupid. The Witch has one healing
 
 The Sheriff is also fully processed as a public additional role. Every player sees the Sheriff badge, and the Sheriff's daytime vote counts twice.
 
+All 48 role names and card explanations are shown in Dutch by the Python server. The original English name is retained internally only for compatibility and diagnostics.
+
 Run the Python game regression tests with:
 
 ```bash

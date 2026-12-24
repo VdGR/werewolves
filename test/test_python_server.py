@@ -29,6 +29,12 @@ class PythonGameTests(unittest.TestCase):
         self.assertTrue(server.roles_compatible("seer", "doctor"))
         self.assertFalse(server.roles_compatible("seer", "aura_seer"))
         self.assertFalse(server.roles_compatible("villager", "werewolf"))
+        self.assertEqual(len(server.DUTCH_ROLES), 48)
+        self.assertEqual(server.public_role(server.ROLE_MAP["werewolf"])["name"], "Weerwolf")
+        self.assertNotEqual(
+            server.public_role(server.ROLE_MAP["witch"])["description"],
+            server.ROLE_MAP["witch"]["description"],
+        )
 
     def test_every_role_has_an_explicit_implementation_status(self):
         statuses = {role["id"]: server.public_role(role)["implementation"] for role in server.ROLES}
@@ -249,7 +255,7 @@ class PythonGameTests(unittest.TestCase):
 
     def test_minimum_role_count_is_enforced(self):
         self.add_players(4)
-        with self.assertRaisesRegex(ValueError, "Mason requires at least 2"):
+        with self.assertRaisesRegex(ValueError, "Vrijmetselaar vereist minstens 2"):
             server.start_game(role_counts={"werewolf": 1, "seer": 1, "mason": 1, "villager": 1})
 
     def test_cupid_requires_at_least_six_players(self):
@@ -410,7 +416,7 @@ class PythonGameTests(unittest.TestCase):
         server.game["phase"] = "night_wolves"
         self.assertIn("weerwolven aanvallen", server.player_instruction(players[0]))
         self.assertIn("speciale kracht", server.player_instruction(players[0]))
-        self.assertIn("Doctor", server.player_instruction(players[1]))
+        self.assertIn("Dokter", server.player_instruction(players[1]))
         self.assertIn("spelleider", server.player_instruction(players[1]))
 
     def test_fool_and_tanner_receive_independent_day_vote_wins(self):

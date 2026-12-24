@@ -75,6 +75,58 @@ def load_roles():
 
 ROLES = load_roles()
 ROLE_MAP = {role["id"]: role for role in ROLES}
+DUTCH_ROLES = {
+    "witch": ("Heks", "Heeft één gifdrank en één genezingsdrank voor het hele spel."),
+    "villager": ("Dorpeling", "Heeft geen speciale kracht."),
+    "seer": ("Ziener", "Kiest elke nacht één speler en ontdekt of die goed of slecht is."),
+    "apprentice_seer": ("Leerling-ziener", "Neemt de kracht van de Ziener over wanneer de Ziener sterft."),
+    "fool": ("Dwaas", "Wint door overdag verbannen te worden; het spel voor de andere spelers gaat verder."),
+    "hunter": ("Jager", "Kiest bij zijn dood één andere speler die ook sterft."),
+    "mason": ("Vrijmetselaar", "Vrijmetselaars kennen elkaar vanaf het begin."),
+    "doctor": ("Dokter", "Beschermt elke nacht één speler tegen de aanval van de weerwolven en mag zichzelf één keer succesvol beschermen."),
+    "old_man": ("Oude man", "Sterft nadat genezing te vaak een overlijden heeft voorkomen."),
+    "diseased": ("Zieke", "Kiest één aanvaller die sterft wanneer de Zieke 's nachts wordt aangevallen."),
+    "lawyer": ("Advocaat", "Beschermt één speler tegen verbanning en mag niet tweemaal na elkaar dezelfde speler kiezen."),
+    "scapegoat": ("Zondebok", "Wordt zelf verbannen wanneer de dorpsstemming exact gelijk eindigt."),
+    "hapless_victim": ("Ongelukkig slachtoffer", "Sterft in de plaats van een speler die direct naast hem of haar zit."),
+    "hangman": ("Beul", "Veroorzaakt een nieuwe dorpsstemming wanneer een speler van Team Weerwolf wordt verbannen."),
+    "martyr": ("Martelaar", "Kan zichzelf opofferen in de plaats van de speler die overdag wordt verbannen."),
+    "priest": ("Priester", "Geeft een blijvend schild dat de volgende weerwolfaanval op het doelwit blokkeert."),
+    "necromancer": ("Dodenbezweerder", "Kan één recent overleden speler eenmaal per spel tot leven wekken."),
+    "old_crone": ("Oude vrouw", "Maakt één speler de volgende dag stil en mag niet tweemaal na elkaar dezelfde speler kiezen."),
+    "hierophant": ("Hiërofant", "Ontdekt hoeveel spelers van Team Weerwolf nog leven."),
+    "spellcaster": ("Tovenaar", "Kan eenmaal een speler het zwijgen opleggen en eenmaal een speler verhinderen te stemmen."),
+    "insomniac": ("Slapeloze", "Kan eenmaal op wandel gaan en ontdekt dan de dichtstbijzijnde weerwolf."),
+    "lycan": ("Lycan", "Is een Dorpeling, maar verschijnt voor de Ziener als slecht."),
+    "mortician": ("Begrafenisondernemer", "Ontdekt de doodsoorzaak van iedere overleden speler."),
+    "scryer": ("Waarzegger", "Zoekt naar de Ziener en krijgt diens kracht zodra die gevonden is."),
+    "noble": ("Edelman", "Zorgt ervoor dat de volgende dagfase wordt overgeslagen wanneer hij of zij sterft."),
+    "aura_seer": ("Aura-ziener", "Ontdekt of een gekozen speler een speciale kracht heeft."),
+    "werewolf": ("Weerwolf", "Stemt iedere nacht samen met de roedel over een slachtoffer."),
+    "alpha_werewolf": ("Alfaweerwolf", "Kiest bij zijn dood één andere speler die ook sterft."),
+    "big_bad_wolf": ("Grote boze wolf", "Een krachtige weerwolf die een extra nachtelijke aanval kan krijgen zolang de roedel intact is."),
+    "mystic_wolf": ("Mystieke wolf", "Stemt met de roedel en kan de exacte rol van een andere speler onderzoeken."),
+    "omega_wolf": ("Omegawolf", "Moet iedere dag minstens eenmaal het woord ‘weerwolf’ zeggen."),
+    "sorcerer": ("Magiër", "Probeert een weerwolf te beheersen en stuurt daarna diens aanvallen."),
+    "poisoner": ("Gifmenger", "Kan om de twee nachten een speler vergiftigen; onbehandeld gif doodt na twee nachten."),
+    "minion": ("Handlanger", "Steunt Team Weerwolf zonder zelf een weerwolf te zijn."),
+    "fallen_angel": ("Gevallen engel", "Voert iedere nacht een afzonderlijke aanval uit die niet kan worden tegengehouden."),
+    "lone_wolf": ("Eenzame wolf", "Wint alleen wanneer hij of zij de laatste levende weerwolf is wanneer Team Weerwolf wint."),
+    "wolf_cub": ("Welp", "Geeft de roedel twee slachtoffers in de volgende nacht wanneer de Welp overdag wordt verbannen."),
+    "remorseful_werewolf": ("Berouwvolle weerwolf", "Wordt wakker met de roedel, maar wint in het geheim met het Dorp."),
+    "murderer": ("Moordenaar", "Kiest na een verbanning overdag één andere speler die ook sterft."),
+    "tanner": ("Leerlooier", "Wint door tijdens de dorpsstemming verbannen te worden."),
+    "doppelganger": ("Dubbelganger", "Kopieert de rol van een andere speler."),
+    "arsonist": ("Brandstichter", "Merkt spelers en kan ze later in brand steken; de spelleider bepaalt het exacte moment."),
+    "cupid": ("Cupido", "Koppelt in de eerste nacht twee geliefden; als één sterft, sterft de ander ook."),
+    "orphan": ("Weeskind", "Slaapt iedere nacht naast een andere speler en deelt diens dood of genezing."),
+    "guardian_angel": ("Beschermengel", "Beschermt iedere nacht één speler."),
+    "hoodlum": ("Schurk", "Kiest twee doelwitten en wint door te overleven tot ze allebei dood zijn en het Dorp de weerwolven verslaat."),
+    "sheriff": ("Sheriff", "Een publieke titel waarvan de stem overdag dubbel telt."),
+    "ghost": ("Geest", "De eerste dode speler mag na ieder later overlijden een sterk beperkte letterhint achterlaten."),
+}
+if set(DUTCH_ROLES) != set(ROLE_MAP):
+    raise RuntimeError("Every role must have a Dutch name and description.")
 PUBLIC_ROLE_KEYS = ("id", "name", "team", "abilityType", "description", "automated", "minimum")
 FULLY_AUTOMATED_ROLES = {
     "villager", "seer", "apprentice_seer", "fool", "tanner", "mason",
@@ -101,6 +153,8 @@ INCOMPATIBLE_PAIRS = {
 
 def public_role(role):
     result = {key: role[key] for key in PUBLIC_ROLE_KEYS}
+    result["englishName"] = role["name"]
+    result["name"], result["description"] = DUTCH_ROLES[role["id"]]
     if role["id"] in FULLY_AUTOMATED_ROLES:
         result["implementation"] = "automatic"
     elif role["id"] in PARTIALLY_AUTOMATED_ROLES:
@@ -274,7 +328,7 @@ def player_instruction(player):
             return f"Kies in stilte wie de weerwolven aanvallen. Alle nachtrollen handelen nu tegelijk.{extra}"
         if is_active_seer(player):
             return "Bekijk in stilte één speler. Alle nachtrollen handelen nu tegelijk."
-        guided_roles = [role["name"] for role in player_roles(player) if role["abilityType"] == "active"]
+        guided_roles = [DUTCH_ROLES[role["id"]][0] for role in player_roles(player) if role["abilityType"] == "active"]
         if guided_roles:
             return f'Lees de kracht van {" + ".join(guided_roles)} hieronder en volg de instructie van de spelleider.'
         return "Sluit je ogen en wacht rustig af terwijl de nachtrollen tegelijk handelen."
@@ -680,7 +734,8 @@ def start_game(werewolf_count=None, role_counts=None, dual=False):
     for role in ROLES:
         count = selected.count(role["id"])
         if 0 < count < role["minimum"]:
-            raise ValueError(f'{role["name"]} requires at least {role["minimum"]} copies.')
+            role_name = DUTCH_ROLES[role["id"]][0]
+            raise ValueError(f'{role_name} vereist minstens {role["minimum"]} exemplaren.')
     assignments = pair_roles(selected) if dual else [[role_id] for role_id in selected]
     random.shuffle(assignments)
     wolf_players = sum(

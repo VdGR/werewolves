@@ -17,6 +17,10 @@ document.querySelector(".role-setup-heading").append(pythonRoleToggle);
 const pythonBaseRolePicker = renderRolePicker;
 renderRolePicker = function renderPythonRolePicker() {
   pythonBaseRolePicker();
+  const groupNames = { Village: "Dorp", Werewolf: "Weerwolven", Neutral: "Neutraal", Additional: "Extra rollen" };
+  for (const heading of document.querySelectorAll("#role-picker .role-group h3")) {
+    heading.textContent = groupNames[heading.textContent] || heading.textContent;
+  }
   for (const counter of document.querySelectorAll("[data-role-count]")) {
     const role = availableRoles.find((definition) => definition.id === counter.dataset.roleCount);
     const support = counter.closest(".role-option")?.querySelector("small");
