@@ -282,6 +282,16 @@ class PythonGameTests(unittest.TestCase):
         self.assertTrue(server.is_active_seer(players[2]))
         self.assertEqual(len(server.available_targets(players[2])), 2)
 
+    def test_night_instruction_explains_automatic_and_host_guided_actions(self):
+        players = self.add_players(4)
+        for player, role_id in zip(players, ("mystic_wolf", "doctor", "villager", "villager")):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        self.assertIn("weerwolven aanvallen", server.player_instruction(players[0]))
+        self.assertIn("speciale kracht", server.player_instruction(players[0]))
+        self.assertIn("Doctor", server.player_instruction(players[1]))
+        self.assertIn("spelleider", server.player_instruction(players[1]))
+
     def test_fool_and_tanner_receive_independent_day_vote_wins(self):
         for role_id in ("fool", "tanner"):
             with self.subTest(role=role_id):

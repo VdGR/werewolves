@@ -11,6 +11,44 @@
   display: none;
 }
 
+.python-ui .role-cover,
+.python-ui #hide-role-button {
+  display: none !important;
+}
+
+.python-ui .role-private {
+  display: block !important;
+}
+
+.python-ui .role-private-heading {
+  margin-bottom: 0.6rem;
+}
+
+.python-ui .python-night-guide {
+  margin-top: 1rem;
+  border-color: rgba(215, 169, 75, 0.4);
+  background: linear-gradient(135deg, rgba(62, 42, 80, 0.78), rgba(25, 20, 35, 0.92));
+}
+
+.python-ui .python-night-guide .eyebrow {
+  margin: 0 0 0.4rem;
+}
+
+.python-ui .python-night-role {
+  display: block;
+  font-size: 1.3rem;
+  color: var(--accent-bright);
+}
+
+.python-ui .python-night-instruction {
+  margin: 0.5rem 0 0;
+  line-height: 1.5;
+}
+
+.python-ui[data-phase="night_wolves"] #instruction {
+  display: none;
+}
+
 .python-ui .role-setup-heading {
   gap: 0.6rem;
   flex-wrap: wrap;

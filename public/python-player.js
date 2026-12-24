@@ -6,6 +6,11 @@ pythonSessionCard.classList.add("python-compact-session");
 pythonSessionCard.title = "Tik om je herstelcode te tonen";
 pythonSessionCard.addEventListener("click", () => pythonSessionCard.classList.toggle("python-expanded"));
 
+const pythonNightGuide = document.createElement("section");
+pythonNightGuide.id = "python-night-guide";
+pythonNightGuide.className = "card python-night-guide hidden";
+document.querySelector("#action-card").before(pythonNightGuide);
+
 const pythonBaseRender = render;
 render = function renderPythonState(state) {
   if (state.sessionExpired) {
@@ -15,6 +20,25 @@ render = function renderPythonState(state) {
   }
   document.body.dataset.phase = state.phase;
   pythonBaseRender(state);
+  if (state.self?.roleInfo?.length) {
+    rolesRevealed = true;
+    updateRoleVisibility();
+  }
+
+  const isNight = state.phase === "night_wolves";
+  pythonNightGuide.classList.toggle("hidden", !isNight);
+  if (isNight) {
+    const eyebrow = document.createElement("p");
+    eyebrow.className = "eyebrow";
+    eyebrow.textContent = "Wat doe je deze nacht?";
+    const roles = document.createElement("strong");
+    roles.className = "python-night-role";
+    roles.textContent = state.self.roleInfo.map((role) => role.name).join(" + ");
+    const instruction = document.createElement("p");
+    instruction.className = "python-night-instruction";
+    instruction.textContent = state.instruction;
+    pythonNightGuide.replaceChildren(eyebrow, roles, instruction);
+  }
   document.querySelector("#python-private-info")?.remove();
   if (state.self?.privateInfo?.length) {
     const info = document.createElement("div");

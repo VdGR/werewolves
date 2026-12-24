@@ -213,9 +213,15 @@ def player_instruction(player):
     }
     if phase == "night_wolves":
         if has_property(player, "packVoter"):
-            return "Kies in stilte wie de weerwolven aanvallen. Alle nachtrollen handelen nu tegelijk."
+            extra = " De spelleider verwerkt daarnaast je speciale kracht." if any(
+                role["id"] in PARTIALLY_AUTOMATED_ROLES for role in player_roles(player)
+            ) else ""
+            return f"Kies in stilte wie de weerwolven aanvallen. Alle nachtrollen handelen nu tegelijk.{extra}"
         if is_active_seer(player):
             return "Bekijk in stilte één speler. Alle nachtrollen handelen nu tegelijk."
+        guided_roles = [role["name"] for role in player_roles(player) if role["abilityType"] == "active"]
+        if guided_roles:
+            return f'Lees de kracht van {" + ".join(guided_roles)} hieronder en volg de instructie van de spelleider.'
         return "Sluit je ogen en wacht rustig af terwijl de nachtrollen tegelijk handelen."
     if phase == "night_seer":
         return "Kies één speler van wie je de rol wilt zien." if has_role(player, "seer") else "Sluit je ogen en wacht rustig af."
