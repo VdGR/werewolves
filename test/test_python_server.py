@@ -40,6 +40,66 @@ class PythonGameTests(unittest.TestCase):
             {role_id for role_id, status in statuses.items() if status == "host"},
         )
 
+    def test_every_role_card_renders_safely_in_every_phase(self):
+        phases = ("lobby", "night_wolves", "dawn", "day_discussion", "day_vote", "day_result", "ended")
+        for role in server.ROLES:
+            with self.subTest(role=role["id"]):
+                server.game = server.new_game()
+                players = self.add_players(6)
+                players[0]["role"] = role["id"]
+                players[1]["role"] = "werewolf" if role["id"] != "werewolf" else "villager"
+                for player in players[2:]:
+                    player["role"] = "villager"
+                server.game["seerWasAssigned"] = role["id"] == "seer"
+                for phase in phases:
+                    server.game["phase"] = phase
+                    state = server.player_state(players[0])
+                    self.assertEqual(state["phase"], phase)
+                    if phase == "lobby":
+                        self.assertEqual(state["self"]["roleInfo"], [])
+                    else:
+                        self.assertEqual(state["self"]["roleInfo"][0]["id"], role["id"])
+
+    def test_all_role_compatibility_results_are_symmetric(self):
+        for first in server.ROLES:
+            for second in server.ROLES:
+                self.assertEqual(
+                    server.roles_compatible(first["id"], second["id"]),
+                    server.roles_compatible(second["id"], first["id"]),
+                    f'{first["id"]} / {second["id"]}',
+                )
+
+    def test_every_pack_voter_receives_the_pack_action(self):
+        pack_roles = [role for role in server.ROLES if role["packVoter"]]
+        self.assertGreater(len(pack_roles), 1)
+        for role in pack_roles:
+            with self.subTest(role=role["id"]):
+                server.game = server.new_game()
+                players = self.add_players(4)
+                players[0]["role"] = role["id"]
+                for player in players[1:]:
+                    player["role"] = "villager"
+                server.game["phase"] = "night_wolves"
+                targets = server.available_targets(players[0])
+                self.assertEqual(len(targets), 3)
+                server.submit_action(players[0], targets[0]["id"])
+                self.assertTrue(server.action_status()[0]["submitted"])
+
+    def test_only_true_wolves_count_toward_parity(self):
+        for role in server.ROLES:
+            with self.subTest(role=role["id"]):
+                server.game = server.new_game()
+                players = self.add_players(3)
+                players[0]["role"] = role["id"]
+                players[1]["role"] = "villager"
+                players[2]["role"] = "villager"
+                expected_wolf = role["isWolf"] and role["team"] == "werewolf"
+                actual_wolves = sum(
+                    any(definition["isWolf"] and definition["team"] == "werewolf" for definition in server.player_roles(player))
+                    for player in server.alive_players()
+                )
+                self.assertEqual(actual_wolves, int(expected_wolf))
+
     def test_default_game_assigns_working_wolves_and_seer(self):
         self.add_players(6)
         server.start_game()
