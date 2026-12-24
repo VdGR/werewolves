@@ -20,6 +20,11 @@ const pythonLoverCard = document.createElement("section");
 pythonLoverCard.id = "python-lover-card";
 pythonLoverCard.className = "card python-lover-card hidden";
 document.querySelector("#role-card").after(pythonLoverCard);
+
+const pythonRoleReveal = document.createElement("section");
+pythonRoleReveal.id = "python-role-reveal";
+pythonRoleReveal.className = "card python-role-reveal hidden";
+document.querySelector(".village-card").before(pythonRoleReveal);
 let pythonCupidSelection = new Set();
 let pythonLatestSpecialAction = null;
 
@@ -150,6 +155,26 @@ render = function renderPythonState(state) {
       : "Je geliefde is overleden.";
     details.append(label, name, warning);
     pythonLoverCard.replaceChildren(heart, details);
+  }
+
+  const revealRoles = state.phase === "ended";
+  pythonRoleReveal.classList.toggle("hidden", !revealRoles);
+  if (revealRoles) {
+    const heading = document.createElement("h3");
+    heading.textContent = "Alle rollen";
+    const grid = document.createElement("div");
+    grid.className = "python-role-reveal-grid";
+    for (const player of state.players) {
+      const card = document.createElement("div");
+      card.className = `python-role-reveal-player${player.alive ? "" : " dead"}`;
+      const name = document.createElement("strong");
+      name.textContent = player.name;
+      const roles = document.createElement("span");
+      roles.textContent = player.revealedRoles?.map((role) => role.name).join(" + ") || "Onbekend";
+      card.append(name, roles);
+      grid.append(card);
+    }
+    pythonRoleReveal.replaceChildren(heading, grid);
   }
 
   const isNight = state.phase === "night_wolves";

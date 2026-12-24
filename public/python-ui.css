@@ -104,6 +104,42 @@
   filter: drop-shadow(0 0 7px rgba(235, 190, 86, 0.65));
 }
 
+.python-ui .python-role-reveal {
+  margin-top: 1rem;
+  border-color: rgba(215, 169, 75, 0.45);
+}
+
+.python-ui .python-role-reveal h3 {
+  margin-top: 0;
+}
+
+.python-ui .python-role-reveal-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(10rem, 1fr));
+  gap: 0.55rem;
+}
+
+.python-ui .python-role-reveal-player {
+  display: grid;
+  gap: 0.15rem;
+  padding: 0.65rem;
+  border-radius: 0.65rem;
+  background: rgba(255, 255, 255, 0.055);
+}
+
+.python-ui .python-role-reveal-player strong {
+  font-size: 1.05rem;
+}
+
+.python-ui .python-role-reveal-player span {
+  color: var(--accent-bright);
+  font-weight: 750;
+}
+
+.python-ui .python-role-reveal-player.dead {
+  opacity: 0.62;
+}
+
 .python-ui .python-special-title {
   display: block;
   font-size: 1.2rem;

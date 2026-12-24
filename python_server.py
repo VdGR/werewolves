@@ -181,6 +181,7 @@ def public_players():
         {
             **{key: player.get(key) for key in ("id", "name", "alive", "connected", "avatarVersion")},
             "publicTitles": ["Sheriff"] if has_role(player, "sheriff") and game["phase"] != "lobby" else [],
+            "revealedRoles": [public_role(role) for role in player_roles(player)] if game["phase"] == "ended" else [],
         }
         for player in game["players"]
     ]

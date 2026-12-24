@@ -334,6 +334,18 @@ class PythonGameTests(unittest.TestCase):
         self.assertEqual(target_id, players[2]["id"])
         self.assertFalse(tied)
 
+    def test_roles_are_revealed_only_after_game_ends(self):
+        players = self.add_players(4)
+        for player, role_id in zip(players, ("werewolf", "seer", "witch", "villager")):
+            player["role"] = role_id
+        players[0]["secondaryRole"] = "sheriff"
+        server.game["phase"] = "day_vote"
+        self.assertTrue(all(player["revealedRoles"] == [] for player in server.public_players()))
+        server.game["phase"] = "ended"
+        public = server.public_players()
+        self.assertEqual([role["id"] for role in public[0]["revealedRoles"]], ["werewolf", "sheriff"])
+        self.assertEqual(public[1]["revealedRoles"][0]["id"], "seer")
+
     def test_oversized_avatar_is_safely_ignored(self):
         with mock.patch("base64.b64decode", return_value=b"x" * 2_750_001):
             self.assertIsNone(server.process_avatar("data:image/jpeg;base64,anything"))
