@@ -1,7 +1,11 @@
 const tokenKey = "lan-werewolves-player-token";
-const demoToken = new URLSearchParams(location.search).get("demoToken");
+const query = new URLSearchParams(location.search);
+const demoToken = query.get("demoToken");
+const demoSlot = Math.max(1, Number(query.get("demoSlot")) || 1);
 let token = demoToken || localStorage.getItem(tokenKey);
 let eventSource = null;
+let demoPollTimer = null;
+let demoPollStart = null;
 let rolesRevealed = false;
 let previousRoleSignature = "";
 let avatarDataUrl = null;
@@ -223,6 +227,21 @@ async function submitAction(targetId) {
 }
 
 function connect() {
+  if (demoToken) {
+    clearTimeout(demoPollStart);
+    clearInterval(demoPollTimer);
+    const poll = () => request(`/api/state?token=${encodeURIComponent(token)}`)
+      .then((state) => {
+        setConnected(true);
+        render(state);
+      })
+      .catch(() => setConnected(false));
+    demoPollStart = setTimeout(() => {
+      poll();
+      demoPollTimer = setInterval(poll, 1000);
+    }, demoSlot * 140);
+    return;
+  }
   if (eventSource) eventSource.close();
   eventSource = new EventSource(`/api/events?token=${encodeURIComponent(token)}`);
   eventSource.addEventListener("open", () => setConnected(true));
@@ -309,7 +328,10 @@ document.querySelector("#hide-role-button").addEventListener("click", () => {
 
 if (token) {
   request(`/api/state?token=${encodeURIComponent(token)}`)
-    .then(() => connect())
+    .then((state) => {
+      if (demoToken) render(state);
+      connect();
+    })
     .catch(() => {
       token = null;
       localStorage.removeItem(tokenKey);

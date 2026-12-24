@@ -585,7 +585,7 @@ const server = http.createServer(async (request, response) => {
 
     if (request.method === "POST" && url.pathname === "/api/join") {
       if (game.phase !== "lobby") return sendJson(response, 409, { error: "Het spel is al gestart." });
-      const { name, avatarDataUrl } = await readJson(request, 2_750_000);
+      const { name, avatarDataUrl, demo } = await readJson(request, 2_750_000);
       const cleanName = String(name || "").trim().slice(0, 24);
       if (!cleanName) return sendJson(response, 400, { error: "Vul een naam in." });
       if (game.players.some((player) => player.name.toLocaleLowerCase() === cleanName.toLocaleLowerCase())) {
@@ -601,7 +601,7 @@ const server = http.createServer(async (request, response) => {
         role: null,
         secondaryRole: null,
         alive: true,
-        connected: false,
+        connected: Boolean(DEMO_MODE && demo && isLoopbackRequest(request)),
         avatar,
         avatarVersion: avatar ? randomId(4) : null,
       };

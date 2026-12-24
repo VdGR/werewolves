@@ -81,7 +81,7 @@ async function createRandomGame() {
   players = await Promise.all(names.map(async (name) => {
     const joined = await jsonRequest("/api/join", {
       method: "POST",
-      body: JSON.stringify({ name }),
+      body: JSON.stringify({ name, demo: true }),
     });
     return { name, token: joined.token };
   }));
