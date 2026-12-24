@@ -1,0 +1,3 @@
+# Optional but recommended: enables QR codes. Pillow enables centered avatar crops.
+qrcode==8.2
+Pillow==11.3.0

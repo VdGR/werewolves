@@ -21,6 +21,59 @@ The terminal prints three kinds of links:
 
 Keep the terminal open for the duration of the game. On the laptop display, click **Geluid aanzetten** once; browsers require a user gesture before playing audio.
 
+### Run with Python instead of Node.js
+
+The standalone Python server uses the same browser interface and game flow, without Node.js, TensorFlow, or the face-detection model. Portraits use a simple centered crop. Python 3.10 or newer is recommended.
+
+Linux/macOS:
+
+```bash
+python3 -m venv .venv
+. .venv/bin/activate
+python3 -m pip install -r requirements-python.txt
+python3 python_server.py
+```
+
+Windows PowerShell:
+
+```powershell
+py -3 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+py -3 -m pip install -r requirements-python.txt
+py -3 python_server.py
+```
+
+If PowerShell blocks activation, the virtual environment can be used directly:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements-python.txt
+.\.venv\Scripts\python.exe python_server.py
+```
+
+For a different port or a stable host key:
+
+```bash
+PORT=8080 HOST_KEY=MYSECRET python3 python_server.py
+```
+
+Windows PowerShell equivalent:
+
+```powershell
+$env:PORT="8080"
+$env:HOST_KEY="MYSECRET"
+py -3 python_server.py
+```
+
+The server binds to all interfaces. Open the printed player URL from devices on the same LAN and allow the selected TCP port through the computer's firewall. `PUBLIC_URL=http://LAN-IP:PORT` can override the address encoded in the QR links.
+
+On Windows, an Administrator PowerShell can allow the default port with:
+
+```powershell
+New-NetFirewallRule -DisplayName "LAN Werewolves Python" -Direction Inbound -Protocol TCP -LocalPort 3000 -Action Allow
+```
+
+The QR dependency is optional: without it, the application still runs and shows the join URL in place of a QR code. Pillow is also optional; without it, player portraits are ignored.
+
 ## Run with Docker on a local LAN
 
 On a Linux laptop with Docker Engine and Docker Compose, build and start the game with:

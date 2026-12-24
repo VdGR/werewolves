@@ -1,3 +1,6 @@
 node_modules/
 models/blazeface/
+__pycache__/
+.venv/
+*.py[cod]
 .DS_Store

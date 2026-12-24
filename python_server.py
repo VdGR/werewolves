@@ -1,0 +1,681 @@
+#!/usr/bin/env python3
+"""Standalone Python server for LAN Werewolves.
+
+Run with: python3 python_server.py
+Optional: PORT=8080 HOST_KEY=MYSECRET PUBLIC_URL=http://192.168.1.20:8080 python3 python_server.py
+"""
+
+from __future__ import annotations
+
+import base64
+import io
+import json
+import mimetypes
+import os
+import queue
+import random
+import re
+import secrets
+import socket
+import threading
+import time
+from collections import Counter
+from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
+from pathlib import Path
+from urllib.parse import parse_qs, quote, urlparse
+
+
+ROOT = Path(__file__).resolve().parent
+PUBLIC_DIR = ROOT / "public"
+PORT = int(os.environ.get("PORT", "3000"))
+HOST_KEY = os.environ.get("HOST_KEY") or secrets.token_hex(3).upper()
+PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
+
+PHASE_LABELS = {
+    "lobby": "Lobby",
+    "night_wolves": "De weerwolven worden wakker",
+    "night_seer": "De ziener wordt wakker",
+    "dawn": "Het dorp wordt wakker",
+    "day_discussion": "Bespreking in het dorp",
+    "day_vote": "Het dorp stemt",
+    "day_result": "Uitslag van de stemming",
+    "ended": "Het spel is afgelopen",
+}
+
+
+def load_roles():
+    """Read the canonical role catalogue without requiring Node.js."""
+    source = (ROOT / "roles.js").read_text(encoding="utf-8")
+    pattern = re.compile(
+        r'role\("([^\"]+)",\s*"([^\"]+)",\s*"([^\"]+)",\s*'
+        r'"([^\"]+)",\s*"([^\"]*)"(?:,\s*\{([^}]*)\})?\)',
+    )
+    result = []
+    for role_id, name, team, ability_type, description, options in pattern.findall(source):
+        role = {
+            "id": role_id,
+            "name": name,
+            "team": team,
+            "abilityType": ability_type,
+            "description": description,
+            "automated": False,
+            "isWolf": False,
+            "packVoter": False,
+            "investigation": False,
+            "appearsEvil": False,
+            "minimum": 1,
+        }
+        for key, value in re.findall(r'(\w+)\s*:\s*(true|false|\d+)', options or ""):
+            role[key] = value == "true" if value in ("true", "false") else int(value)
+        result.append(role)
+    if len(result) != 48:
+        raise RuntimeError(f"Expected 48 roles in roles.js, found {len(result)}")
+    return result
+
+
+ROLES = load_roles()
+ROLE_MAP = {role["id"]: role for role in ROLES}
+PUBLIC_ROLE_KEYS = ("id", "name", "team", "abilityType", "description", "automated", "minimum")
+INCOMPATIBLE_GROUPS = [
+    {"seer", "aura_seer", "hierophant", "insomniac", "mortician", "scryer", "mystic_wolf"},
+    {"doctor", "priest", "guardian_angel", "witch"},
+    {"hunter", "murderer", "alpha_werewolf", "diseased"},
+    {"big_bad_wolf", "fallen_angel", "poisoner", "witch"},
+    {"cupid", "orphan"},
+]
+INCOMPATIBLE_PAIRS = {
+    frozenset(pair) for pair in [
+        ("witch", "spellcaster"), ("fool", "tanner"),
+        ("scapegoat", "martyr"), ("lone_wolf", "minion"),
+    ]
+}
+
+
+def public_role(role):
+    return {key: role[key] for key in PUBLIC_ROLE_KEYS}
+
+
+def roles_compatible(first_id, second_id):
+    if first_id == second_id or first_id not in ROLE_MAP or second_id not in ROLE_MAP:
+        return False
+    first, second = ROLE_MAP[first_id], ROLE_MAP[second_id]
+    if first["team"] == second["team"] == "additional":
+        return False
+    if first["team"] != "additional" and second["team"] != "additional":
+        if first["team"] != second["team"] or first["team"] == "neutral":
+            return False
+    if frozenset((first_id, second_id)) in INCOMPATIBLE_PAIRS:
+        return False
+    return not any(first_id in group and second_id in group for group in INCOMPATIBLE_GROUPS)
+
+
+def new_game():
+    return {
+        "phase": "lobby", "round": 0, "players": [], "actions": {},
+        "pendingNightVictimId": None, "lastEvent": None, "winner": None,
+        "dualRoleMode": False, "revision": 0,
+    }
+
+
+game = new_game()
+game_lock = threading.RLock()
+clients = set()
+
+
+def token(byte_count=12):
+    return secrets.token_urlsafe(byte_count)
+
+
+def player_by_id(player_id):
+    return next((player for player in game["players"] if player["id"] == player_id), None)
+
+
+def player_by_token(value):
+    return next((player for player in game["players"] if player["token"] == value), None)
+
+
+def player_roles(player):
+    return [ROLE_MAP[role_id] for role_id in (player["role"], player["secondaryRole"]) if role_id]
+
+
+def has_role(player, role_id):
+    return role_id in (player["role"], player["secondaryRole"])
+
+
+def has_property(player, prop):
+    return any(role.get(prop) for role in player_roles(player))
+
+
+def alive_players():
+    return [player for player in game["players"] if player["alive"]]
+
+
+def public_players():
+    return [
+        {key: player.get(key) for key in ("id", "name", "alive", "connected", "avatarVersion")}
+        for player in game["players"]
+    ]
+
+
+def available_targets(player):
+    if not player["alive"]:
+        return []
+    if game["phase"] == "night_wolves" and has_property(player, "packVoter"):
+        pool = [target for target in alive_players() if not has_property(target, "isWolf")]
+    elif game["phase"] == "night_seer" and has_role(player, "seer"):
+        pool = [target for target in alive_players() if target is not player]
+    elif game["phase"] == "day_vote":
+        pool = [target for target in alive_players() if target is not player]
+    else:
+        pool = []
+    return [{"id": target["id"], "name": target["name"]} for target in pool]
+
+
+def player_instruction(player):
+    if not player["alive"]:
+        return "Je bent uitgeschakeld. Volg het spel stil mee."
+    phase = game["phase"]
+    messages = {
+        "lobby": "Wacht tot de spelleider het spel start.",
+        "dawn": "Het dorp wordt wakker. Kijk naar het hostscherm.",
+        "day_discussion": "Bespreek wie volgens jou een weerwolf is.",
+        "day_vote": "Stem op de speler die het dorp wil verbannen.",
+        "day_result": "Bekijk de uitslag op het hostscherm.",
+        "ended": "Het spel is afgelopen.",
+    }
+    if phase == "night_wolves":
+        return "Kies in stilte wie de weerwolven aanvallen." if has_property(player, "packVoter") else "Sluit je ogen en wacht rustig af."
+    if phase == "night_seer":
+        return "Kies één speler van wie je de rol wilt zien." if has_role(player, "seer") else "Sluit je ogen en wacht rustig af."
+    return messages.get(phase, "Wacht op de spelleider.")
+
+
+def player_state(player):
+    own_action = game["actions"].get(player["id"])
+    vision = None
+    if game["phase"] == "night_seer" and has_role(player, "seer") and own_action:
+        target = player_by_id(own_action)
+        if target:
+            vision = {"name": target["name"], "isWerewolf": any(
+                role["team"] == "werewolf" or role["appearsEvil"] for role in player_roles(target)
+            )}
+    knows_pack = has_property(player, "isWolf")
+    is_mason = has_role(player, "mason")
+    teammates = []
+    if knows_pack or is_mason:
+        teammates = [
+            {"name": other["name"], "alive": other["alive"]}
+            for other in game["players"] if other is not player and
+            ((knows_pack and has_property(other, "isWolf")) or (is_mason and has_role(other, "mason")))
+        ]
+    return {
+        "revision": game["revision"], "phase": game["phase"],
+        "phaseLabel": PHASE_LABELS[game["phase"]], "round": game["round"],
+        "players": public_players(),
+        "self": {
+            "id": player["id"], "name": player["name"], "alive": player["alive"],
+            "role": None if game["phase"] == "lobby" else player["role"],
+            "roleInfo": [] if game["phase"] == "lobby" else [public_role(role) for role in player_roles(player)],
+            "resumeCode": player["resumeCode"], "teammates": teammates,
+            "teammateLabel": "Andere weerwolven" if knows_pack else "Andere vrijmetselaars" if is_mason else None,
+        },
+        "instruction": player_instruction(player), "targets": available_targets(player),
+        "selectedTargetId": own_action, "vision": vision, "event": game["lastEvent"],
+        "winner": game["winner"],
+    }
+
+
+def action_progress():
+    phase = game["phase"]
+    if phase == "night_wolves":
+        eligible = [player for player in alive_players() if has_property(player, "packVoter")]
+    elif phase == "night_seer":
+        eligible = [player for player in alive_players() if has_role(player, "seer")]
+    elif phase == "day_vote":
+        eligible = alive_players()
+    else:
+        eligible = []
+    return {"submitted": sum(player["id"] in game["actions"] for player in eligible), "total": len(eligible)}
+
+
+def host_state():
+    return {
+        "revision": game["revision"], "phase": game["phase"],
+        "phaseLabel": PHASE_LABELS[game["phase"]], "round": game["round"],
+        "players": [{
+            "id": player["id"], "name": player["name"], "alive": player["alive"],
+            "connected": player["connected"], "avatarVersion": player["avatarVersion"],
+            "roles": [] if game["phase"] == "lobby" else [public_role(role) for role in player_roles(player)],
+        } for player in game["players"]],
+        "actionProgress": action_progress(), "event": game["lastEvent"],
+        "winner": game["winner"], "dualRoleMode": game["dualRoleMode"],
+    }
+
+
+def display_state():
+    return {
+        "revision": game["revision"], "phase": game["phase"],
+        "phaseLabel": PHASE_LABELS[game["phase"]], "round": game["round"],
+        "players": public_players(), "event": game["lastEvent"], "winner": game["winner"],
+    }
+
+
+def state_for(client):
+    if client["kind"] == "host":
+        return host_state()
+    if client["kind"] == "display":
+        return display_state()
+    return player_state(client["player"])
+
+
+def broadcast():
+    game["revision"] += 1
+    for client in tuple(clients):
+        client["queue"].put(state_for(client))
+
+
+def set_phase(phase, event=None):
+    game["phase"] = phase
+    game["actions"].clear()
+    game["lastEvent"] = event
+    broadcast()
+
+
+def tally_votes(voter_filter=lambda _player: True):
+    counts = Counter()
+    for voter_id, target_id in game["actions"].items():
+        voter = player_by_id(voter_id)
+        if voter and voter["alive"] and voter_filter(voter):
+            counts[target_id] += 1
+    if not counts:
+        return None, False
+    highest = max(counts.values())
+    leaders = [target_id for target_id, count in counts.items() if count == highest]
+    return (leaders[0] if len(leaders) == 1 else None), len(leaders) > 1
+
+
+def finish_if_needed():
+    wolves = sum(
+        any(role["isWolf"] and role["team"] == "werewolf" for role in player_roles(player))
+        for player in alive_players()
+    )
+    villagers = len(alive_players()) - wolves
+    winner = "village" if wolves == 0 else "werewolves" if wolves >= villagers else None
+    if not winner:
+        return False
+    game["winner"] = winner
+    set_phase("ended", {"type": "victory", "message": "Het dorp wint!" if winner == "village" else "De weerwolven winnen!"})
+    return True
+
+
+def advance_game():
+    phase = game["phase"]
+    if phase == "night_wolves":
+        target_id, tied = tally_votes(lambda player: has_property(player, "packVoter"))
+        game["pendingNightVictimId"] = None if tied else target_id
+        set_phase("night_seer")
+    elif phase == "night_seer":
+        victim = player_by_id(game["pendingNightVictimId"])
+        game["pendingNightVictimId"] = None
+        if victim and victim["alive"]:
+            victim["alive"] = False
+            set_phase("dawn", {"type": "death", "playerId": victim["id"], "message": f'{victim["name"]} heeft de nacht niet overleefd.'})
+        else:
+            set_phase("dawn", {"type": "safe_night", "message": "Iedereen heeft de nacht overleefd."})
+        if not finish_if_needed():
+            broadcast()
+    elif phase == "dawn":
+        set_phase("day_discussion")
+    elif phase == "day_discussion":
+        set_phase("day_vote")
+    elif phase == "day_vote":
+        target_id, tied = tally_votes()
+        victim = player_by_id(target_id)
+        if victim and victim["alive"]:
+            victim["alive"] = False
+            set_phase("day_result", {"type": "banishment", "playerId": victim["id"], "role": victim["role"], "message": f'{victim["name"]} is door het dorp verbannen.'})
+        else:
+            message = "De stemming eindigt gelijk. Niemand wordt verbannen." if tied else "Er zijn geen geldige stemmen. Niemand wordt verbannen."
+            set_phase("day_result", {"type": "tie", "message": message})
+        if not finish_if_needed():
+            broadcast()
+    elif phase == "day_result":
+        game["round"] += 1
+        set_phase("night_wolves")
+    else:
+        raise ValueError("This phase cannot be advanced.")
+
+
+def pair_roles(role_ids):
+    cards = list(role_ids)
+    random.shuffle(cards)
+
+    def search(remaining, pairs):
+        if not remaining:
+            return pairs
+        first, rest = remaining[0], remaining[1:]
+        indexes = list(range(len(rest)))
+        random.shuffle(indexes)
+        for index in indexes:
+            second = rest[index]
+            if roles_compatible(first, second):
+                result = search(rest[:index] + rest[index + 1:], pairs + [[first, second]])
+                if result:
+                    return result
+        return None
+
+    result = search(cards, [])
+    if not result:
+        raise ValueError("No complete compatible assignment exists for this role pool. Adjust at least one selected role.")
+    return [sorted(pair, key=lambda role_id: ROLE_MAP[role_id]["team"] == "additional") for pair in result]
+
+
+def start_game(werewolf_count=None, role_counts=None, dual=False):
+    player_count = len(game["players"])
+    if player_count < 4:
+        raise ValueError("At least 4 players are required.")
+    selected = []
+    if isinstance(role_counts, dict):
+        for role in ROLES:
+            if role["team"] == "additional" and not dual:
+                continue
+            try:
+                count = max(0, min(20, int(role_counts.get(role["id"], 0))))
+            except (TypeError, ValueError):
+                count = 0
+            selected.extend([role["id"]] * count)
+    if not selected:
+        maximum = max(1, (player_count - 1) // 2)
+        recommended = max(1, int(player_count / 4 + 0.5))
+        try:
+            requested = int(werewolf_count) if werewolf_count else recommended
+        except (TypeError, ValueError):
+            requested = recommended
+        wolf_count = min(max(1, requested), maximum)
+        selected = ["werewolf"] * wolf_count + ["seer"] + ["villager"] * (player_count - wolf_count - 1)
+    expected = player_count * (2 if dual else 1)
+    if len(selected) != expected:
+        raise ValueError(f"Choose exactly {expected} roles; currently {len(selected)} are selected.")
+    if not any(ROLE_MAP[role_id]["isWolf"] and ROLE_MAP[role_id]["team"] == "werewolf" for role_id in selected):
+        raise ValueError("Choose at least one Werewolf role that belongs to the Werewolf team.")
+    assignments = pair_roles(selected) if dual else [[role_id] for role_id in selected]
+    random.shuffle(assignments)
+    for player, assignment in zip(game["players"], assignments):
+        player["role"] = assignment[0]
+        player["secondaryRole"] = assignment[1] if len(assignment) > 1 else None
+        player["alive"] = True
+    game.update({"dualRoleMode": dual, "round": 1, "winner": None, "pendingNightVictimId": None})
+    set_phase("night_wolves")
+
+
+def process_avatar(data_url):
+    """Create a centered square JPEG. Returns None if Pillow/data is unavailable."""
+    if not data_url or not isinstance(data_url, str) or not data_url.startswith("data:image/"):
+        return None
+    try:
+        from PIL import Image, ImageOps
+        _, encoded = data_url.split(",", 1)
+        raw = base64.b64decode(encoded, validate=True)
+        if len(raw) > 2_750_000:
+            return None
+        image = Image.open(io.BytesIO(raw))
+        image = ImageOps.exif_transpose(image).convert("RGB")
+        image = ImageOps.fit(image, (256, 256), method=Image.Resampling.LANCZOS, centering=(0.5, 0.42))
+        output = io.BytesIO()
+        image.save(output, "JPEG", quality=82, optimize=True)
+        return output.getvalue()
+    except Exception:
+        return None
+
+
+def qr_svg(value):
+    try:
+        import qrcode
+        import qrcode.image.svg
+        image = qrcode.make(value, image_factory=qrcode.image.svg.SvgPathImage, border=2)
+        output = io.BytesIO()
+        image.save(output)
+        return output.getvalue().decode("utf-8")
+    except ImportError:
+        escaped = value.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;")
+        return f'<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 320 90"><rect width="100%" height="100%" fill="white"/><text x="10" y="45" font-size="12">{escaped}</text></svg>'
+
+
+STATIC_FILES = {
+    "/": "player.html", "/host": "host.html", "/display": "display.html",
+    "/styles.css": "styles.css", "/player.js": "player.js",
+    "/host.js": "host.js", "/display.js": "display.js",
+}
+
+
+class Handler(BaseHTTPRequestHandler):
+    protocol_version = "HTTP/1.1"
+
+    def log_message(self, fmt, *args):
+        print(f'{self.client_address[0]} - {fmt % args}')
+
+    def send_bytes(self, status, content, content_type, cache="no-store"):
+        self.send_response(status)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(content)))
+        self.send_header("Cache-Control", cache)
+        self.end_headers()
+        self.wfile.write(content)
+
+    def send_json(self, status, value):
+        self.send_bytes(status, json.dumps(value, ensure_ascii=False).encode(), "application/json; charset=utf-8")
+
+    def read_json(self, maximum=16384):
+        length = int(self.headers.get("Content-Length", "0"))
+        if length > maximum:
+            raise ValueError("Request body is too large.")
+        if not length:
+            return {}
+        try:
+            return json.loads(self.rfile.read(length))
+        except (json.JSONDecodeError, UnicodeDecodeError):
+            raise ValueError("Invalid JSON body.")
+
+    def parsed(self):
+        url = urlparse(self.path)
+        return url, {key: values[-1] for key, values in parse_qs(url.query).items()}
+
+    def require_host(self, query):
+        if query.get("key") != HOST_KEY:
+            raise ValueError("Invalid host key.")
+
+    def require_player(self, query):
+        player = player_by_token(query.get("token"))
+        if not player:
+            raise ValueError("Player session not found.")
+        return player
+
+    def do_GET(self):
+        url, query = self.parsed()
+        try:
+            if url.path in STATIC_FILES:
+                path = PUBLIC_DIR / STATIC_FILES[url.path]
+                content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
+                if content_type.startswith("text/") or content_type == "application/javascript":
+                    content_type += "; charset=utf-8"
+                return self.send_bytes(200, path.read_bytes(), content_type, "no-cache")
+            with game_lock:
+                if url.path == "/api/health":
+                    return self.send_json(200, {"ok": True, "pythonMode": True})
+                if url.path == "/api/roles":
+                    return self.send_json(200, {"roles": [public_role(role) for role in ROLES]})
+                if url.path.startswith("/api/avatar/"):
+                    player = player_by_id(url.path[len("/api/avatar/"):])
+                    if not player or not player["avatar"]:
+                        return self.send_json(404, {"error": "Avatar not found."})
+                    return self.send_bytes(200, player["avatar"], "image/jpeg", "public, max-age=31536000, immutable")
+                if url.path == "/api/state":
+                    return self.send_json(200, player_state(self.require_player(query)))
+                if url.path == "/api/host/state":
+                    self.require_host(query)
+                    return self.send_json(200, host_state())
+                if url.path == "/api/display/config":
+                    loopback = self.client_address[0] in ("127.0.0.1", "::1")
+                    if not loopback and query.get("key") != HOST_KEY:
+                        return self.send_json(403, {"error": "The private display configuration is available only on the server laptop."})
+                    origin = PUBLIC_URL or f'http://{self.headers.get("Host", f"localhost:{PORT}")}'
+                    host_url = f"{origin}/host?key={quote(HOST_KEY)}"
+                    return self.send_json(200, {
+                        "interfaceName": "PUBLIC_URL" if PUBLIC_URL else "request", "kind": "configured",
+                        "playerUrl": origin, "hostUrl": host_url,
+                        "playerQr": qr_svg(origin), "hostQr": qr_svg(host_url),
+                    })
+            if url.path == "/api/events":
+                return self.serve_events(query)
+            return self.send_json(404, {"error": "Not found."})
+        except (ValueError, KeyError) as error:
+            self.send_json(400, {"error": str(error)})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+    def serve_events(self, query):
+        with game_lock:
+            if "key" in query:
+                self.require_host(query)
+                client = {"kind": "host", "player": None, "queue": queue.Queue()}
+            elif query.get("display") == "1":
+                client = {"kind": "display", "player": None, "queue": queue.Queue()}
+            else:
+                player = self.require_player(query)
+                client = {"kind": "player", "player": player, "queue": queue.Queue()}
+                player["connected"] = True
+            clients.add(_Client(client))
+            wrapper = next(item for item in clients if item.data is client)
+            initial = state_for(client)
+            broadcast()
+        self.send_response(200)
+        self.send_header("Content-Type", "text/event-stream")
+        self.send_header("Cache-Control", "no-cache")
+        self.send_header("Connection", "keep-alive")
+        self.end_headers()
+        try:
+            self.write_event(initial)
+            while True:
+                try:
+                    state = client["queue"].get(timeout=15)
+                    self.write_event(state)
+                except queue.Empty:
+                    self.wfile.write(b": keepalive\n\n")
+                    self.wfile.flush()
+        except (BrokenPipeError, ConnectionResetError, OSError):
+            pass
+        finally:
+            with game_lock:
+                clients.discard(wrapper)
+                player = client["player"]
+                if player:
+                    player["connected"] = any(item.data["player"] is player for item in clients)
+                    broadcast()
+
+    def write_event(self, state):
+        payload = json.dumps(state, ensure_ascii=False, separators=(",", ":"))
+        self.wfile.write(f"event: state\ndata: {payload}\n\n".encode())
+        self.wfile.flush()
+
+    def do_POST(self):
+        global game
+        url, query = self.parsed()
+        try:
+            maximum = 2_750_000 if url.path == "/api/join" else 16_384
+            body = self.read_json(maximum)
+            with game_lock:
+                if url.path == "/api/join":
+                    if game["phase"] != "lobby":
+                        return self.send_json(409, {"error": "Het spel is al gestart."})
+                    name = str(body.get("name") or "").strip()[:24]
+                    if not name:
+                        return self.send_json(400, {"error": "Vul een naam in."})
+                    if any(player["name"].casefold() == name.casefold() for player in game["players"]):
+                        return self.send_json(409, {"error": "Die naam is al in gebruik."})
+                    avatar = process_avatar(body.get("avatarDataUrl"))
+                    resume_code = ""
+                    while not resume_code or any(player["resumeCode"] == resume_code for player in game["players"]):
+                        resume_code = str(secrets.randbelow(900000) + 100000)
+                    player = {
+                        "id": token(6), "token": token(), "resumeCode": resume_code, "name": name,
+                        "role": None, "secondaryRole": None, "alive": True, "connected": False,
+                        "avatar": avatar, "avatarVersion": token(4) if avatar else None,
+                    }
+                    game["players"].append(player)
+                    response = {"token": player["token"], "resumeCode": resume_code, "avatarCropMode": "center" if avatar else None, "state": player_state(player)}
+                    broadcast()
+                    return self.send_json(201, response)
+                if url.path == "/api/resume":
+                    name = str(body.get("name") or "").strip().casefold()
+                    code = re.sub(r"\D", "", str(body.get("resumeCode") or ""))
+                    player = next((item for item in game["players"] if item["name"].casefold() == name and item["resumeCode"] == code), None)
+                    if not player:
+                        return self.send_json(404, {"error": "Naam of herstelcode klopt niet."})
+                    return self.send_json(200, {"token": player["token"], "resumeCode": code, "state": player_state(player)})
+                if url.path == "/api/action":
+                    player = self.require_player(query)
+                    target_id = body.get("targetId")
+                    if not player["alive"]:
+                        return self.send_json(403, {"error": "Je bent uitgeschakeld."})
+                    if target_id not in {target["id"] for target in available_targets(player)}:
+                        return self.send_json(400, {"error": "Dit is geen geldige keuze."})
+                    game["actions"][player["id"]] = target_id
+                    broadcast()
+                    return self.send_json(200, {"ok": True})
+                if url.path == "/api/host/start":
+                    self.require_host(query)
+                    start_game(body.get("werewolfCount"), body.get("roleCounts"), bool(body.get("dualRoleMode")))
+                    return self.send_json(200, {"ok": True})
+                if url.path == "/api/host/advance":
+                    self.require_host(query)
+                    advance_game()
+                    return self.send_json(200, {"ok": True})
+                if url.path == "/api/host/reset":
+                    self.require_host(query)
+                    game = new_game()
+                    broadcast()
+                    return self.send_json(200, {"ok": True})
+            return self.send_json(404, {"error": "Not found."})
+        except (ValueError, KeyError) as error:
+            self.send_json(400, {"error": str(error)})
+        except (BrokenPipeError, ConnectionResetError):
+            pass
+
+
+class _Client:
+    """Identity-hashable wrapper for an SSE client dictionary."""
+    def __init__(self, data):
+        self.data = data
+
+    def __getitem__(self, key):
+        return self.data[key]
+
+
+def lan_address():
+    try:
+        with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as sock:
+            sock.connect(("8.8.8.8", 80))
+            return sock.getsockname()[0]
+    except OSError:
+        return "127.0.0.1"
+
+
+def main():
+    server = ThreadingHTTPServer(("0.0.0.0", PORT), Handler)
+    server.daemon_threads = True
+    address = PUBLIC_URL or f"http://{lan_address()}:{PORT}"
+    print("LAN Werewolves Python server is running.\n")
+    print(f"Players:         {address}")
+    print(f"Laptop display:  {address}/display?key={HOST_KEY}")
+    print(f"Host controller: {address}/host?key={HOST_KEY}")
+    print("\nListening on all interfaces. Press Ctrl+C to stop.", flush=True)
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        print("\nStopping server.")
+    finally:
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()
