@@ -30,7 +30,7 @@ docker compose up --build -d
 docker compose logs -f werewolves
 ```
 
-The container uses host networking so it can discover the laptop's real Wi-Fi or Ethernet address and generate working phone links and QR codes. Open the laptop display at `http://localhost:3000/display`; the logs print the player and private host-controller URLs. Allow inbound TCP port `3000` through the laptop firewall if other devices cannot connect.
+Docker publishes container port `3000` on the machine running Docker. Read the private display URL from the logs, replacing `localhost` with that machine's LAN hostname or IP when Docker is remote or virtualized. The QR codes use the same address that opened the display. Allow inbound TCP port `3000` through the machine's firewall if other devices cannot connect.
 
 To choose another port or keep a stable host key:
 
@@ -38,13 +38,21 @@ To choose another port or keep a stable host key:
 PORT=8080 HOST_KEY=MYSECRET docker compose up --build -d
 ```
 
+When Docker runs inside a separate NAT virtual machine (including VMware NAT/VMnet8), Docker publishes the port on the guest VM. To reach it through the Windows host, either switch the VM adapter to **Bridged** mode or configure VMware to forward the Windows host port to the guest port. If a proxy or port forward changes the public address, provide that address at runtime:
+
+```bash
+PUBLIC_URL=http://YOUR-LAN-HOSTNAME:3000 docker compose up --build -d
+```
+
+`PUBLIC_URL` is runtime configuration, not an address embedded in the image. It may use a LAN DNS/mDNS hostname instead of a fixed IP. The URL must point to the host and port that forwards to the VM's game port.
+
 Stop the game with:
 
 ```bash
 docker compose down
 ```
 
-Game state is kept in memory and is lost when the container is replaced or restarted. Host networking is used intentionally and is best supported by Docker Engine on Linux; Docker Desktop users must enable host networking first.
+Game state is kept in memory and is lost when the container is replaced or restarted.
 
 During the lobby, the laptop display renders local SVG QR codes for both the player link and the private host controller. The host QR is hidden by default and automatically disappears 20 seconds after being revealed. QR generation does not use an internet service. Links intentionally use plain HTTP because local HTTPS without a trusted certificate causes certificate failures on phones; the game sends no traffic outside the LAN.
 

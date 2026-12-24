@@ -199,7 +199,12 @@ document.querySelector("#show-host-qr").addEventListener("click", () => {
   hostQrTimeout = setTimeout(hideHostQr, 20_000);
 });
 
-fetch("/api/display/config")
+const displayKey = new URLSearchParams(location.search).get("key");
+const displayConfigUrl = displayKey
+  ? `/api/display/config?key=${encodeURIComponent(displayKey)}`
+  : "/api/display/config";
+
+fetch(displayConfigUrl)
   .then((response) => response.json().then((data) => ({ response, data })))
   .then(({ response, data }) => {
     if (!response.ok) throw new Error(data.error);

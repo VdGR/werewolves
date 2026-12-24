@@ -3,7 +3,8 @@ services:
     build:
       context: .
     image: lan-werewolves:local
-    network_mode: host
+    ports:
+      - "${PORT:-3000}:${PORT:-3000}"
     init: true
     restart: unless-stopped
     read_only: true
@@ -16,3 +17,4 @@ services:
     environment:
       PORT: "${PORT:-3000}"
       HOST_KEY: "${HOST_KEY:-}"
+      PUBLIC_URL: "${PUBLIC_URL:-}"

@@ -2,7 +2,8 @@ FROM node:20-bookworm-slim
 
 WORKDIR /app
 
-ENV NODE_ENV=production
+ENV NODE_ENV=production \
+    CONTAINERIZED=1
 
 COPY package.json package-lock.json ./
 COPY scripts ./scripts

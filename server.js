@@ -11,6 +11,20 @@ const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(__dirname, "public");
 const HOST_KEY = process.env.HOST_KEY || crypto.randomBytes(3).toString("hex").toUpperCase();
 const DEMO_MODE = process.env.DEMO_MODE === "1";
+const CONTAINERIZED = process.env.CONTAINERIZED === "1";
+const PUBLIC_URL = normalizePublicUrl(process.env.PUBLIC_URL);
+
+function normalizePublicUrl(value) {
+  if (!value) return null;
+  const url = new URL(value);
+  if (!["http:", "https:"].includes(url.protocol) || url.username || url.password) {
+    throw new Error("PUBLIC_URL must be an HTTP(S) URL without credentials.");
+  }
+  if (url.pathname !== "/" || url.search || url.hash) {
+    throw new Error("PUBLIC_URL must contain only the scheme, host, and optional port.");
+  }
+  return url.origin;
+}
 
 const clients = new Set();
 
@@ -519,11 +533,12 @@ function isLoopbackRequest(request) {
   return ["127.0.0.1", "::1", "::ffff:127.0.0.1"].includes(request.socket.remoteAddress);
 }
 
-async function displayConfig() {
-  const [recommended] = getNetworkCandidates();
-  if (!recommended) throw new Error("No usable LAN address was detected.");
-
-  const playerUrl = `http://${recommended.address}:${PORT}`;
+async function displayConfig(request) {
+  const requestUrl = new URL(request.url, `http://${request.headers.host || `localhost:${PORT}`}`);
+  const [recommended] = PUBLIC_URL || CONTAINERIZED ? [] : getNetworkCandidates();
+  const playerUrl = PUBLIC_URL || (recommended
+    ? `http://${recommended.address}:${PORT}`
+    : requestUrl.origin);
   const hostUrl = `${playerUrl}/host?key=${HOST_KEY}`;
   const qrOptions = {
     type: "svg",
@@ -537,8 +552,8 @@ async function displayConfig() {
   ]);
 
   return {
-    interfaceName: recommended.interfaceName,
-    kind: recommended.kind,
+    interfaceName: recommended?.interfaceName || (PUBLIC_URL ? "PUBLIC_URL" : "request"),
+    kind: recommended?.kind || "configured",
     playerUrl,
     hostUrl,
     playerQr,
@@ -641,10 +656,10 @@ const server = http.createServer(async (request, response) => {
     }
 
     if (request.method === "GET" && url.pathname === "/api/display/config") {
-      if (!isLoopbackRequest(request)) {
+      if (!isLoopbackRequest(request) && url.searchParams.get("key") !== HOST_KEY) {
         return sendJson(response, 403, { error: "The private display configuration is available only on the server laptop." });
       }
-      return sendJson(response, 200, await displayConfig());
+      return sendJson(response, 200, await displayConfig(request));
     }
 
     if (request.method === "GET" && url.pathname === "/api/events") {
@@ -729,15 +744,22 @@ server.listen(PORT, "0.0.0.0", () => {
   const [recommended, ...alternatives] = candidates;
 
   console.log("LAN Werewolves is running.\n");
-  console.log(`Laptop display:  http://localhost:${PORT}/display`);
+  console.log(`Laptop display:  http://localhost:${PORT}/display?key=${HOST_KEY}`);
   if (DEMO_MODE) console.log(`Evaluation demo: http://localhost:${PORT}/demo`);
 
-  if (recommended) {
+  if (PUBLIC_URL) {
+    console.log("\nConfigured public links:");
+    console.log(`Players:         ${PUBLIC_URL}`);
+    console.log(`Host controller: ${PUBLIC_URL}/host?key=${HOST_KEY}`);
+  } else if (CONTAINERIZED) {
+    console.log("\nOpen the laptop display using this computer's LAN hostname or IP.");
+    console.log("The QR codes will use the same address that was used to open the display.");
+  } else if (recommended) {
     console.log(`\nRecommended ${recommended.kind} links (${recommended.interfaceName}):`);
     console.log(`Players:         http://${recommended.address}:${PORT}`);
     console.log(`Host controller: http://${recommended.address}:${PORT}/host?key=${HOST_KEY}`);
   } else {
-    console.log("\nNo LAN address was detected. Check that the laptop is connected to Wi-Fi or Ethernet.");
+    console.log("\nNo physical LAN address was detected. Set PUBLIC_URL when running behind a VM or port forward.");
   }
 
   if (alternatives.length) {
