@@ -14,6 +14,27 @@ pythonRoleToggle.addEventListener("click", () => {
 });
 document.querySelector(".role-setup-heading").append(pythonRoleToggle);
 
+const pythonBaseRolePicker = renderRolePicker;
+renderRolePicker = function renderPythonRolePicker() {
+  pythonBaseRolePicker();
+  for (const counter of document.querySelectorAll("[data-role-count]")) {
+    const role = availableRoles.find((definition) => definition.id === counter.dataset.roleCount);
+    const support = counter.closest(".role-option")?.querySelector("small");
+    if (!role || !support) continue;
+    support.className = `python-support-badge ${role.implementation || "host"}`;
+    support.textContent = {
+      automatic: "Volledig",
+      partial: "Deels",
+      host: "Spelleider",
+    }[role.implementation] || "Spelleider";
+    support.title = {
+      automatic: "De Python-server verwerkt deze rol volledig.",
+      partial: "De basisactie werkt; de spelleider verwerkt de speciale kracht.",
+      host: "De spelleider verwerkt deze kracht volgens de kaarttekst.",
+    }[role.implementation] || "De spelleider verwerkt deze kracht.";
+  }
+};
+
 const pythonActionList = document.createElement("div");
 pythonActionList.className = "python-action-list";
 document.querySelector("#game-controls > div").append(pythonActionList);

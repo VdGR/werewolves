@@ -30,6 +30,16 @@ class PythonGameTests(unittest.TestCase):
         self.assertFalse(server.roles_compatible("seer", "aura_seer"))
         self.assertFalse(server.roles_compatible("villager", "werewolf"))
 
+    def test_every_role_has_an_explicit_implementation_status(self):
+        statuses = {role["id"]: server.public_role(role)["implementation"] for role in server.ROLES}
+        self.assertEqual(len(statuses), 48)
+        self.assertFalse(set(statuses.values()) - {"automatic", "partial", "host"})
+        self.assertEqual(
+            set(statuses),
+            server.FULLY_AUTOMATED_ROLES | server.PARTIALLY_AUTOMATED_ROLES |
+            {role_id for role_id, status in statuses.items() if status == "host"},
+        )
+
     def test_default_game_assigns_working_wolves_and_seer(self):
         self.add_players(6)
         server.start_game()
@@ -185,6 +195,46 @@ class PythonGameTests(unittest.TestCase):
     def test_oversized_avatar_is_safely_ignored(self):
         with mock.patch("base64.b64decode", return_value=b"x" * 2_750_001):
             self.assertIsNone(server.process_avatar("data:image/jpeg;base64,anything"))
+
+    def test_mason_minion_hierophant_and_mortician_information(self):
+        players = self.add_players(6)
+        assignments = ["werewolf", "minion", "hierophant", "mortician", "mason", "mason"]
+        for player, role_id in zip(players, assignments):
+            player["role"] = role_id
+        server.game["phase"] = "day_discussion"
+
+        minion_state = server.player_state(players[1])
+        self.assertEqual([mate["name"] for mate in minion_state["self"]["teammates"]], [players[0]["name"]])
+        self.assertIn("2 spelers van Team Weerwolf", server.player_state(players[2])["self"]["privateInfo"][0])
+        self.assertEqual([mate["name"] for mate in server.player_state(players[4])["self"]["teammates"]], [players[5]["name"]])
+
+        server.game["lastEvent"] = {"type": "death", "playerId": players[5]["id"], "message": "nacht"}
+        self.assertIn("nachtelijke aanval", server.player_state(players[3])["self"]["privateInfo"][0])
+
+    def test_apprentice_seer_activates_after_seer_dies(self):
+        players = self.add_players(4)
+        for player, role_id in zip(players, ("werewolf", "seer", "apprentice_seer", "villager")):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        server.game["seerWasAssigned"] = True
+        self.assertFalse(server.is_active_seer(players[2]))
+        players[1]["alive"] = False
+        self.assertTrue(server.is_active_seer(players[2]))
+        self.assertEqual(len(server.available_targets(players[2])), 2)
+
+    def test_fool_and_tanner_receive_independent_day_vote_wins(self):
+        for role_id in ("fool", "tanner"):
+            with self.subTest(role=role_id):
+                server.game = server.new_game()
+                players = self.add_players(4)
+                for player, assigned in zip(players, ("werewolf", role_id, "seer", "villager")):
+                    player["role"] = assigned
+                server.game["phase"] = "day_vote"
+                for voter in players:
+                    target = players[1] if voter is not players[1] else players[0]
+                    server.submit_action(voter, target["id"])
+                server.advance_game()
+                self.assertEqual(server.game["specialWinners"][0]["role"], role_id)
 
 
 if __name__ == "__main__":

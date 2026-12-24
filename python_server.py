@@ -76,6 +76,14 @@ def load_roles():
 ROLES = load_roles()
 ROLE_MAP = {role["id"]: role for role in ROLES}
 PUBLIC_ROLE_KEYS = ("id", "name", "team", "abilityType", "description", "automated", "minimum")
+FULLY_AUTOMATED_ROLES = {
+    "villager", "seer", "apprentice_seer", "fool", "tanner", "mason",
+    "hierophant", "mortician", "lycan", "werewolf", "minion",
+}
+PARTIALLY_AUTOMATED_ROLES = {
+    "alpha_werewolf", "big_bad_wolf", "mystic_wolf", "omega_wolf",
+    "lone_wolf", "wolf_cub", "remorseful_werewolf",
+}
 INCOMPATIBLE_GROUPS = [
     {"seer", "aura_seer", "hierophant", "insomniac", "mortician", "scryer", "mystic_wolf"},
     {"doctor", "priest", "guardian_angel", "witch"},
@@ -92,7 +100,15 @@ INCOMPATIBLE_PAIRS = {
 
 
 def public_role(role):
-    return {key: role[key] for key in PUBLIC_ROLE_KEYS}
+    result = {key: role[key] for key in PUBLIC_ROLE_KEYS}
+    if role["id"] in FULLY_AUTOMATED_ROLES:
+        result["implementation"] = "automatic"
+    elif role["id"] in PARTIALLY_AUTOMATED_ROLES:
+        result["implementation"] = "partial"
+    else:
+        result["implementation"] = "host"
+    result["automated"] = result["implementation"] == "automatic"
+    return result
 
 
 def roles_compatible(first_id, second_id):
@@ -113,7 +129,8 @@ def new_game():
     return {
         "phase": "lobby", "round": 0, "players": [], "actions": {},
         "pendingNightVictimId": None, "lastEvent": None, "winner": None,
-        "dualRoleMode": False, "revision": 0,
+        "dualRoleMode": False, "revision": 0, "seerWasAssigned": False,
+        "specialWinners": [],
     }
 
 
@@ -146,6 +163,14 @@ def has_property(player, prop):
     return any(role.get(prop) for role in player_roles(player))
 
 
+def is_active_seer(player):
+    if has_role(player, "seer"):
+        return True
+    if not has_role(player, "apprentice_seer") or not game["seerWasAssigned"]:
+        return False
+    return not any(candidate["alive"] and has_role(candidate, "seer") for candidate in game["players"])
+
+
 def alive_players():
     return [player for player in game["players"] if player["alive"]]
 
@@ -163,7 +188,7 @@ def available_targets(player):
     if game["phase"] == "night_wolves":
         if has_property(player, "packVoter"):
             pool = [target for target in alive_players() if not has_property(target, "isWolf")]
-        elif has_role(player, "seer") and player["id"] not in game["actions"]:
+        elif is_active_seer(player) and player["id"] not in game["actions"]:
             pool = [target for target in alive_players() if target is not player]
         else:
             pool = []
@@ -189,7 +214,7 @@ def player_instruction(player):
     if phase == "night_wolves":
         if has_property(player, "packVoter"):
             return "Kies in stilte wie de weerwolven aanvallen. Alle nachtrollen handelen nu tegelijk."
-        if has_role(player, "seer"):
+        if is_active_seer(player):
             return "Bekijk in stilte één speler. Alle nachtrollen handelen nu tegelijk."
         return "Sluit je ogen en wacht rustig af terwijl de nachtrollen tegelijk handelen."
     if phase == "night_seer":
@@ -200,21 +225,32 @@ def player_instruction(player):
 def player_state(player):
     own_action = game["actions"].get(player["id"])
     vision = None
-    if game["phase"] in ("night_wolves", "night_seer") and has_role(player, "seer") and own_action:
+    if game["phase"] in ("night_wolves", "night_seer") and is_active_seer(player) and own_action:
         target = player_by_id(own_action)
         if target:
             vision = {"name": target["name"], "isWerewolf": any(
                 role["team"] == "werewolf" or role["appearsEvil"] for role in player_roles(target)
             )}
     knows_pack = has_property(player, "isWolf")
+    knows_wolves = knows_pack or has_role(player, "minion")
     is_mason = has_role(player, "mason")
     teammates = []
-    if knows_pack or is_mason:
+    if knows_wolves or is_mason:
         teammates = [
             {"name": other["name"], "alive": other["alive"]}
             for other in game["players"] if other is not player and
-            ((knows_pack and has_property(other, "isWolf")) or (is_mason and has_role(other, "mason")))
+            ((knows_wolves and has_property(other, "isWolf")) or (is_mason and has_role(other, "mason")))
         ]
+    private_info = []
+    if has_role(player, "hierophant") and game["phase"] != "lobby":
+        evil_count = sum(
+            candidate["alive"] and any(role["team"] == "werewolf" for role in player_roles(candidate))
+            for candidate in game["players"]
+        )
+        private_info.append(f"Er leven nog {evil_count} spelers van Team Weerwolf.")
+    if has_role(player, "mortician") and game["lastEvent"] and game["lastEvent"].get("type") in ("death", "banishment"):
+        cause = "nachtelijke aanval" if game["lastEvent"]["type"] == "death" else "dorpsstemming"
+        private_info.append(f'Doodsoorzaak: {cause}.')
     return {
         "revision": game["revision"], "phase": game["phase"],
         "phaseLabel": PHASE_LABELS[game["phase"]], "round": game["round"],
@@ -224,11 +260,12 @@ def player_state(player):
             "role": None if game["phase"] == "lobby" else player["role"],
             "roleInfo": [] if game["phase"] == "lobby" else [public_role(role) for role in player_roles(player)],
             "resumeCode": player["resumeCode"], "teammates": teammates,
-            "teammateLabel": "Andere weerwolven" if knows_pack else "Andere vrijmetselaars" if is_mason else None,
+            "teammateLabel": "Weerwolven" if knows_wolves else "Andere vrijmetselaars" if is_mason else None,
+            "privateInfo": private_info,
         },
         "instruction": player_instruction(player), "targets": available_targets(player),
         "selectedTargetId": own_action, "vision": vision, "event": game["lastEvent"],
-        "winner": game["winner"],
+        "winner": game["winner"], "specialWinners": game["specialWinners"],
     }
 
 
@@ -237,10 +274,10 @@ def action_progress():
     if phase == "night_wolves":
         eligible = [
             player for player in alive_players()
-            if has_property(player, "packVoter") or has_role(player, "seer")
+            if has_property(player, "packVoter") or is_active_seer(player)
         ]
     elif phase == "night_seer":
-        eligible = [player for player in alive_players() if has_role(player, "seer")]
+        eligible = [player for player in alive_players() if is_active_seer(player)]
     elif phase == "day_vote":
         eligible = alive_players()
     else:
@@ -254,7 +291,7 @@ def action_status():
     if phase == "night_wolves":
         eligible = [
             player for player in alive_players()
-            if has_property(player, "packVoter") or has_role(player, "seer")
+            if has_property(player, "packVoter") or is_active_seer(player)
         ]
         return [{
             "playerId": player["id"],
@@ -274,7 +311,7 @@ def submit_action(player, target_id):
     """Validate and record one player action for the current phase."""
     if not player["alive"]:
         raise ValueError("Je bent uitgeschakeld.")
-    if has_role(player, "seer") and not has_property(player, "packVoter") and player["id"] in game["actions"]:
+    if is_active_seer(player) and not has_property(player, "packVoter") and player["id"] in game["actions"]:
         raise ValueError("De ziener kan maar één speler per nacht bekijken.")
     if target_id not in {target["id"] for target in available_targets(player)}:
         raise ValueError("Dit is geen geldige keuze.")
@@ -301,7 +338,8 @@ def host_state():
             "roles": [] if game["phase"] == "lobby" else [public_role(role) for role in player_roles(player)],
         } for player in game["players"]],
         "actionProgress": action_progress(), "actionStatus": action_status(), "event": game["lastEvent"],
-        "winner": game["winner"], "dualRoleMode": game["dualRoleMode"],
+        "winner": game["winner"], "specialWinners": game["specialWinners"],
+        "dualRoleMode": game["dualRoleMode"],
     }
 
 
@@ -310,6 +348,7 @@ def display_state():
         "revision": game["revision"], "phase": game["phase"],
         "phaseLabel": PHASE_LABELS[game["phase"]], "round": game["round"],
         "players": public_players(), "event": game["lastEvent"], "winner": game["winner"],
+        "specialWinners": game["specialWinners"],
     }
 
 
@@ -395,6 +434,11 @@ def advance_game():
         victim = player_by_id(target_id)
         if victim and victim["alive"]:
             victim["alive"] = False
+            for role_id in ("fool", "tanner"):
+                if has_role(victim, role_id) and not any(winner["playerId"] == victim["id"] for winner in game["specialWinners"]):
+                    game["specialWinners"].append({
+                        "playerId": victim["id"], "name": victim["name"], "role": role_id,
+                    })
             set_phase("day_result", {"type": "banishment", "playerId": victim["id"], "role": victim["role"], "message": f'{victim["name"]} is door het dorp verbannen.'})
         else:
             message = "De stemming eindigt gelijk. Niemand wordt verbannen." if tied else "Er zijn geen geldige stemmen. Niemand wordt verbannen."
@@ -479,6 +523,8 @@ def start_game(werewolf_count=None, role_counts=None, dual=False):
         player["secondaryRole"] = assignment[1] if len(assignment) > 1 else None
         player["alive"] = True
     game.update({"dualRoleMode": dual, "round": 1, "winner": None, "pendingNightVictimId": None})
+    game["seerWasAssigned"] = any("seer" in assignment for assignment in assignments)
+    game["specialWinners"] = []
     set_phase("night_wolves")
 
 

@@ -15,6 +15,18 @@ render = function renderPythonState(state) {
   }
   document.body.dataset.phase = state.phase;
   pythonBaseRender(state);
+  document.querySelector("#python-private-info")?.remove();
+  if (state.self?.privateInfo?.length) {
+    const info = document.createElement("div");
+    info.id = "python-private-info";
+    info.className = "python-private-info";
+    for (const message of state.self.privateInfo) {
+      const line = document.createElement("p");
+      line.textContent = message;
+      info.append(line);
+    }
+    document.querySelector("#role-private").append(info);
+  }
   if (state.vision) {
     const card = document.querySelector("#vision-card");
     const label = document.createElement("span");
