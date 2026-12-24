@@ -15,6 +15,11 @@ const pythonSpecialCard = document.createElement("section");
 pythonSpecialCard.id = "python-special-action";
 pythonSpecialCard.className = "card python-special-action hidden";
 document.querySelector("#action-card").before(pythonSpecialCard);
+
+const pythonLoverCard = document.createElement("section");
+pythonLoverCard.id = "python-lover-card";
+pythonLoverCard.className = "card python-lover-card hidden";
+document.querySelector("#role-card").after(pythonLoverCard);
 let pythonCupidSelection = new Set();
 let pythonLatestSpecialAction = null;
 
@@ -124,6 +129,27 @@ render = function renderPythonState(state) {
   if (state.self?.roleInfo?.length) {
     rolesRevealed = true;
     updateRoleVisibility();
+  }
+
+  pythonLoverCard.classList.toggle("hidden", !state.self?.lover);
+  if (state.self?.lover) {
+    const heart = document.createElement("span");
+    heart.className = "python-lover-heart";
+    heart.textContent = "♥";
+    heart.setAttribute("aria-hidden", "true");
+    const details = document.createElement("div");
+    const label = document.createElement("p");
+    label.className = "eyebrow";
+    label.textContent = "Jullie zijn geliefden";
+    const name = document.createElement("strong");
+    name.textContent = state.self.lover.name;
+    const warning = document.createElement("p");
+    warning.className = "muted";
+    warning.textContent = state.self.lover.alive
+      ? "Blijf samen in leven. Als één van jullie sterft, sterft de ander mee."
+      : "Je geliefde is overleden.";
+    details.append(label, name, warning);
+    pythonLoverCard.replaceChildren(heart, details);
   }
 
   const isNight = state.phase === "night_wolves";

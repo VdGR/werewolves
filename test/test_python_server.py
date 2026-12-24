@@ -270,7 +270,10 @@ class PythonGameTests(unittest.TestCase):
         server.game["round"] = 1
         server.submit_special_action(players[2], {"targetIds": [players[3]["id"], players[4]["id"]]})
         self.assertEqual(server.game["lovers"], [players[3]["id"], players[4]["id"]])
-        self.assertIn(players[4]["name"], server.player_state(players[3])["self"]["privateInfo"][0])
+        lover_state = server.player_state(players[3])
+        self.assertIn(players[4]["name"], lover_state["self"]["privateInfo"][0])
+        self.assertEqual(lover_state["self"]["lover"]["name"], players[4]["name"])
+        self.assertIsNone(server.player_state(players[0])["self"]["lover"])
         eliminated = server.eliminate_with_lovers([players[3]])
         self.assertEqual({player["id"] for player in eliminated}, {players[3]["id"], players[4]["id"]})
 

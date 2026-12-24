@@ -50,6 +50,35 @@
   border-color: rgba(190, 130, 210, 0.42);
 }
 
+.python-ui .python-lover-card {
+  display: grid;
+  grid-template-columns: 3rem 1fr;
+  align-items: center;
+  gap: 0.8rem;
+  margin-top: 1rem;
+  border-color: rgba(235, 113, 156, 0.5);
+  background: linear-gradient(135deg, rgba(112, 37, 71, 0.55), rgba(44, 25, 50, 0.9));
+}
+
+.python-ui .python-lover-heart {
+  color: #ff8db6;
+  font-size: 2.4rem;
+  line-height: 1;
+  text-align: center;
+  filter: drop-shadow(0 0 12px rgba(255, 91, 150, 0.4));
+}
+
+.python-ui .python-lover-card .eyebrow,
+.python-ui .python-lover-card p {
+  margin: 0;
+}
+
+.python-ui .python-lover-card strong {
+  display: block;
+  margin: 0.2rem 0;
+  font-size: 1.35rem;
+}
+
 .python-ui .python-special-title {
   display: block;
   font-size: 1.2rem;

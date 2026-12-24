@@ -299,6 +299,7 @@ def player_state(player):
             ((knows_wolves and has_property(other, "isWolf")) or (is_mason and has_role(other, "mason")))
         ]
     private_info = []
+    lover = None
     if has_role(player, "hierophant") and game["phase"] != "lobby":
         evil_count = sum(
             candidate["alive"] and any(role["team"] == "werewolf" for role in player_roles(candidate))
@@ -312,6 +313,7 @@ def player_state(player):
         partner_id = next((lover_id for lover_id in game["lovers"] if lover_id != player["id"]), None)
         partner = player_by_id(partner_id)
         if partner:
+            lover = {"id": partner["id"], "name": partner["name"], "alive": partner["alive"]}
             private_info.append(f'Jouw geliefde is {partner["name"]}. Als één van jullie sterft, sterft de ander mee.')
     return {
         "revision": game["revision"], "phase": game["phase"],
@@ -323,7 +325,7 @@ def player_state(player):
             "roleInfo": [] if game["phase"] == "lobby" else [public_role(role) for role in player_roles(player)],
             "resumeCode": player["resumeCode"], "teammates": teammates,
             "teammateLabel": "Weerwolven" if knows_wolves else "Andere vrijmetselaars" if is_mason else None,
-            "privateInfo": private_info,
+            "privateInfo": private_info, "lover": lover,
         },
         "instruction": player_instruction(player), "targets": available_targets(player),
         "selectedTargetId": own_action, "vision": vision, "event": game["lastEvent"],
