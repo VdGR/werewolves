@@ -80,7 +80,9 @@ The Python server fully processes the Witch and Cupid. The Witch has one healing
 
 The Sheriff is also fully processed as a public additional role. Every player sees the Sheriff badge, and the Sheriff's daytime vote counts twice.
 
-All 48 role names and card explanations are shown in Dutch by the Python server. The original English name is retained internally only for compatibility and diagnostics.
+All 49 role names and card explanations are shown in Dutch by the Python server. The original English name is retained internally only for compatibility and diagnostics.
+
+See [ROLE_STATUS.md](ROLE_STATUS.md) for the complete table of implemented, partially implemented, and host-guided roles and their abilities.
 
 Run the Python game regression tests with:
 
@@ -114,7 +116,7 @@ SHOW_ALL_ADDRESSES=1 npm start
 
 ## Role catalogue
 
-The host can assign all 48 clearly defined playable roles from the requested Werewolf the Game Wiki list. The Moderator is represented by the host controller, duplicate entries for Priest and Poisoner are included only once, and entries for which the source provides no usable rules are omitted.
+The host can assign all 49 playable roles, including the fully automated Thief card-swap variant. The Moderator is represented by the host controller, duplicate entries for Priest and Poisoner are included only once, and entries for which the source provides no usable rules are omitted.
 
 The lobby automatically creates a balanced base setup whenever the player count changes. Roughly one quarter of the players become Werewolves, one Village player becomes the Seer, and the remaining players become Villagers. Roles are shuffled and assigned by the server, so the host never chooses which player receives which role. The host can override the suggested role counts before starting.
 

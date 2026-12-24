@@ -26,7 +26,7 @@ test("network candidates prefer Wi-Fi and hide virtual interfaces", () => {
 
 test("the role catalogue contains all clearly defined roles from the requested list", () => {
   const { roles } = require("../roles");
-  assert.equal(roles.length, 48);
+  assert.equal(roles.length, 49);
   assert.equal(new Set(roles.map((role) => role.id)).size, roles.length);
   assert.ok(roles.some((role) => role.id === "werewolf"));
   assert.ok(roles.some((role) => role.id === "ghost" && role.team === "additional"));

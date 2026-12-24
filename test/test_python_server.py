@@ -25,11 +25,11 @@ class PythonGameTests(unittest.TestCase):
         return [player for player in server.game["players"] if server.has_role(player, role_id)]
 
     def test_role_catalogue_and_compatibility(self):
-        self.assertEqual(len(server.ROLES), 48)
+        self.assertEqual(len(server.ROLES), 49)
         self.assertTrue(server.roles_compatible("seer", "doctor"))
         self.assertFalse(server.roles_compatible("seer", "aura_seer"))
         self.assertFalse(server.roles_compatible("villager", "werewolf"))
-        self.assertEqual(len(server.DUTCH_ROLES), 48)
+        self.assertEqual(len(server.DUTCH_ROLES), 49)
         self.assertEqual(server.public_role(server.ROLE_MAP["werewolf"])["name"], "Weerwolf")
         self.assertNotEqual(
             server.public_role(server.ROLE_MAP["witch"])["description"],
@@ -38,7 +38,7 @@ class PythonGameTests(unittest.TestCase):
 
     def test_every_role_has_an_explicit_implementation_status(self):
         statuses = {role["id"]: server.public_role(role)["implementation"] for role in server.ROLES}
-        self.assertEqual(len(statuses), 48)
+        self.assertEqual(len(statuses), 49)
         self.assertFalse(set(statuses.values()) - {"automatic", "partial", "host"})
         self.assertEqual(
             set(statuses),
@@ -268,6 +268,11 @@ class PythonGameTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "maar één Cupido"):
             server.start_game(role_counts={"werewolf": 1, "seer": 1, "cupid": 2, "villager": 2})
 
+    def test_only_one_thief_is_allowed(self):
+        self.add_players(4)
+        with self.assertRaisesRegex(ValueError, "maar één Dief"):
+            server.start_game(role_counts={"werewolf": 1, "thief": 2, "villager": 1})
+
     def test_cupid_links_two_lovers_and_death_cascades(self):
         players = self.add_players(6)
         for player, role_id in zip(players, ("werewolf", "seer", "cupid", "villager", "villager", "villager")):
@@ -282,6 +287,23 @@ class PythonGameTests(unittest.TestCase):
         self.assertIsNone(server.player_state(players[0])["self"]["lover"])
         eliminated = server.eliminate_with_lovers([players[3]])
         self.assertEqual({player["id"] for player in eliminated}, {players[3]["id"], players[4]["id"]})
+
+    def test_thief_swaps_role_cards_after_first_night(self):
+        players = self.add_players(4)
+        for player, role_id in zip(players, ("werewolf", "seer", "thief", "villager")):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        server.game["round"] = 1
+        server.game["seerWasAssigned"] = True
+        server.game["thiefActors"] = [players[2]["id"]]
+        server.submit_special_action(players[2], {"targetId": players[1]["id"]})
+        server.submit_action(players[0], players[3]["id"])
+        server.submit_action(players[1], players[0]["id"])
+        server.advance_game()
+        self.assertEqual(players[2]["role"], "seer")
+        self.assertEqual(players[1]["role"], "thief")
+        self.assertEqual(server.player_state(players[2])["self"]["roleInfo"][0]["name"], "Ziener")
+        self.assertEqual(server.player_state(players[1])["self"]["roleInfo"][0]["name"], "Dief")
 
     def test_witch_waits_for_wolves_then_can_save_once(self):
         players = self.add_players(4)

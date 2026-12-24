@@ -68,8 +68,8 @@ def load_roles():
         for key, value in re.findall(r'(\w+)\s*:\s*(true|false|\d+)', options or ""):
             role[key] = value == "true" if value in ("true", "false") else int(value)
         result.append(role)
-    if len(result) != 48:
-        raise RuntimeError(f"Expected 48 roles in roles.js, found {len(result)}")
+    if len(result) != 49:
+        raise RuntimeError(f"Expected 49 roles in roles.js, found {len(result)}")
     return result
 
 
@@ -102,6 +102,7 @@ DUTCH_ROLES = {
     "scryer": ("Waarzegger", "Zoekt naar de Ziener en krijgt diens kracht zodra die gevonden is."),
     "noble": ("Edelman", "Zorgt ervoor dat de volgende dagfase wordt overgeslagen wanneer hij of zij sterft."),
     "aura_seer": ("Aura-ziener", "Ontdekt of een gekozen speler een speciale kracht heeft."),
+    "thief": ("Dief", "Wisselt in de eerste nacht van rolkaart met één gekozen speler; die speler wordt daarna de Dief."),
     "werewolf": ("Weerwolf", "Stemt iedere nacht samen met de roedel over een slachtoffer."),
     "alpha_werewolf": ("Alfaweerwolf", "Kiest bij zijn dood één andere speler die ook sterft."),
     "big_bad_wolf": ("Grote boze wolf", "Een krachtige weerwolf die een extra nachtelijke aanval kan krijgen zolang de roedel intact is."),
@@ -130,7 +131,7 @@ if set(DUTCH_ROLES) != set(ROLE_MAP):
 PUBLIC_ROLE_KEYS = ("id", "name", "team", "abilityType", "description", "automated", "minimum")
 FULLY_AUTOMATED_ROLES = {
     "villager", "seer", "apprentice_seer", "fool", "tanner", "mason",
-    "hierophant", "mortician", "lycan", "werewolf", "minion", "witch", "cupid", "sheriff",
+    "hierophant", "mortician", "lycan", "werewolf", "minion", "witch", "cupid", "sheriff", "thief",
 }
 PARTIALLY_AUTOMATED_ROLES = {
     "alpha_werewolf", "big_bad_wolf", "mystic_wolf", "omega_wolf",
@@ -185,7 +186,7 @@ def new_game():
         "phase": "lobby", "round": 0, "players": [], "actions": {},
         "pendingNightVictimId": None, "lastEvent": None, "winner": None,
         "dualRoleMode": False, "revision": 0, "seerWasAssigned": False,
-        "specialWinners": [], "specialActions": {}, "lovers": [],
+        "specialWinners": [], "specialActions": {}, "lovers": [], "thiefActors": [],
     }
 
 
@@ -266,6 +267,10 @@ def cupid_needs_action(player):
     )
 
 
+def thief_needs_action(player):
+    return player["alive"] and game["round"] == 1 and player["id"] in game["thiefActors"]
+
+
 def special_action_state(player):
     if game["phase"] != "night_wolves" or not player["alive"]:
         return None
@@ -287,6 +292,14 @@ def special_action_state(player):
         return {
             "kind": "cupid", "submitted": bool(submitted), "selection": submitted,
             "targets": [{"id": target["id"], "name": target["name"]} for target in alive_players()],
+        }
+    if thief_needs_action(player):
+        return {
+            "kind": "thief", "submitted": bool(submitted), "selection": submitted,
+            "targets": [
+                {"id": target["id"], "name": target["name"]}
+                for target in alive_players() if target is not player
+            ],
         }
     return None
 
@@ -328,6 +341,8 @@ def player_instruction(player):
             return f"Kies in stilte wie de weerwolven aanvallen. Alle nachtrollen handelen nu tegelijk.{extra}"
         if is_active_seer(player):
             return "Bekijk in stilte één speler. Alle nachtrollen handelen nu tegelijk."
+        if thief_needs_action(player):
+            return "Kies één speler. Na deze nacht wisselen jullie van hoofdrolkaart."
         guided_roles = [DUTCH_ROLES[role["id"]][0] for role in player_roles(player) if role["abilityType"] == "active"]
         if guided_roles:
             return f'Lees de kracht van {" + ".join(guided_roles)} hieronder en volg de instructie van de spelleider.'
@@ -408,7 +423,10 @@ def action_progress():
     submitted = sum(player["id"] in game["actions"] for player in eligible)
     total = len(eligible)
     if phase == "night_wolves":
-        special_players = [player for player in alive_players() if witch_needs_action(player) or cupid_needs_action(player)]
+        special_players = [
+            player for player in alive_players()
+            if witch_needs_action(player) or cupid_needs_action(player) or thief_needs_action(player)
+        ]
         submitted += sum(player["id"] in game["specialActions"] for player in special_players)
         total += len(special_players)
     return {"submitted": submitted, "total": total}
@@ -433,6 +451,10 @@ def action_status():
             "ability": "Drank van de Heks" if has_role(player, "witch") else "Geliefden kiezen",
             "submitted": player["id"] in game["specialActions"],
         } for player in alive_players() if witch_needs_action(player) or cupid_needs_action(player))
+        statuses.extend({
+            "playerId": player["id"], "name": player["name"], "ability": "Rolkaart stelen",
+            "submitted": player["id"] in game["specialActions"],
+        } for player in alive_players() if thief_needs_action(player))
         return statuses
     if phase == "day_vote":
         return [{
@@ -486,6 +508,11 @@ def submit_special_action(player, payload):
             raise ValueError("Kies twee levende spelers als geliefden.")
         game["lovers"] = list(target_ids)
         game["specialActions"][player["id"]] = {"kind": "cupid", "targetIds": list(target_ids)}
+    elif thief_needs_action(player):
+        target = player_by_id(payload.get("targetId"))
+        if not target or not target["alive"] or target is player:
+            raise ValueError("Kies één andere levende speler om een kaart van te stelen.")
+        game["specialActions"][player["id"]] = {"kind": "thief", "targetId": target["id"]}
     else:
         raise ValueError("Je hebt nu geen speciale actie.")
     broadcast()
@@ -615,6 +642,11 @@ def advance_game():
         if wolf_victim and not saved:
             night_deaths.insert(0, wolf_victim)
         eliminated = eliminate_with_lovers(night_deaths)
+        for player_id, action in list(game["specialActions"].items()):
+            thief = player_by_id(player_id)
+            target = player_by_id(action.get("targetId"))
+            if thief and target and action.get("kind") == "thief":
+                thief["role"], target["role"] = target["role"], thief["role"]
         if eliminated:
             names = ", ".join(player["name"] for player in eliminated)
             set_phase("dawn", {
@@ -729,6 +761,8 @@ def start_game(werewolf_count=None, role_counts=None, dual=False):
         raise ValueError("Cupido kan alleen worden gebruikt met minstens 6 spelers.")
     if selected.count("cupid") > 1:
         raise ValueError("Er kan maar één Cupido in een spel zitten.")
+    if selected.count("thief") > 1:
+        raise ValueError("Er kan maar één Dief in een spel zitten.")
     if not any(ROLE_MAP[role_id]["isWolf"] and ROLE_MAP[role_id]["team"] == "werewolf" for role_id in selected):
         raise ValueError("Choose at least one Werewolf role that belongs to the Werewolf team.")
     for role in ROLES:
@@ -755,6 +789,9 @@ def start_game(werewolf_count=None, role_counts=None, dual=False):
     game["specialWinners"] = []
     game["specialActions"] = {}
     game["lovers"] = []
+    game["thiefActors"] = [
+        player["id"] for player, assignment in zip(game["players"], assignments) if "thief" in assignment
+    ]
     set_phase("night_wolves")
 
 

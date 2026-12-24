@@ -48,7 +48,11 @@ function renderPythonSpecialAction(action) {
 
   const eyebrow = document.createElement("p");
   eyebrow.className = "eyebrow";
-  eyebrow.textContent = action.kind === "witch" ? "Kracht van de Heks" : "Kracht van Cupido";
+  eyebrow.textContent = {
+    witch: "Kracht van de Heks",
+    cupid: "Kracht van Cupido",
+    thief: "Kracht van de Dief",
+  }[action.kind] || "Speciale kracht";
   const title = document.createElement("strong");
   title.className = "python-special-title";
   const status = document.createElement("p");
@@ -96,7 +100,7 @@ function renderPythonSpecialAction(action) {
       pass.addEventListener("click", () => pythonSubmitSpecial({ choice: "pass" }));
       controls.append(pass);
     }
-  } else {
+  } else if (action.kind === "cupid") {
     title.textContent = "Kies precies twee geliefden";
     status.textContent = `${pythonCupidSelection.size} van 2 gekozen`;
     for (const target of action.targets) {
@@ -118,6 +122,17 @@ function renderPythonSpecialAction(action) {
     confirm.textContent = "Bevestig geliefden";
     confirm.addEventListener("click", () => pythonSubmitSpecial({ targetIds: [...pythonCupidSelection] }));
     controls.append(confirm);
+  } else {
+    title.textContent = "Van wie steel je de rolkaart?";
+    status.textContent = "Jullie wisselen van hoofdrol zodra de nacht is afgerond.";
+    for (const target of action.targets) {
+      const steal = document.createElement("button");
+      steal.type = "button";
+      steal.className = "target-button";
+      steal.textContent = target.name;
+      steal.addEventListener("click", () => pythonSubmitSpecial({ targetId: target.id }));
+      controls.append(steal);
+    }
   }
   pythonSpecialCard.replaceChildren(eyebrow, title, status, controls);
 }

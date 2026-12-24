@@ -26,6 +26,7 @@ const roles = [
   role("scryer", "Scryer", "village", "active", "Searches for the Seer and gains Seer powers after finding them."),
   role("noble", "Noble", "village", "triggered", "Causes the next day phase to be skipped when killed."),
   role("aura_seer", "Aura Seer", "village", "active", "Learns whether a chosen player has a special ability."),
+  role("thief", "Thief", "village", "active", "On the first night, swaps role cards with one chosen player; that player becomes the Thief."),
 
   // Werewolf roles
   role("werewolf", "Werewolf", "werewolf", "active", "Votes with the pack to attack a player each night.", { automated: true, isWolf: true, packVoter: true }),
