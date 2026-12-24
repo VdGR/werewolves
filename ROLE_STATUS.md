@@ -21,6 +21,7 @@ Dit document gebruikt `roles.js` als regelspecificatie. **Volledig** betekent da
 | Cupido | Vanaf zes spelers: koppelt in de eerste nacht twee geliefden; zij zien elkaar en sterven samen. |
 | Sheriff | Is publiek zichtbaar en de stem van de Sheriff telt overdag dubbel. |
 | Dief | Wisselt in de eerste nacht de hoofdrolkaart met één gekozen speler; beide gsm's tonen daarna hun nieuwe rol. |
+| Beschermengel | Kiest iedere nacht één levende speler, eventueel zichzelf; een wolvenaanval op die speler mislukt. De verteller ziet keuze en resultaat. |
 
 ## Deels geïmplementeerd
 
@@ -62,7 +63,6 @@ Dit document gebruikt `roles.js` als regelspecificatie. **Volledig** betekent da
 | Dubbelganger | Kopieert de rol van een andere speler zonder de kaarten te wisselen. |
 | Brandstichter | Merkt spelers en kan de gemarkeerde spelers later in brand steken. |
 | Weeskind | Koppelt zich iedere nacht aan iemand en deelt diens dood of genezing. |
-| Beschermengel | Beschermt iedere nacht één speler. |
 | Schurk | Kiest twee doelwitten en heeft een persoonlijke overlevings- en winstvoorwaarde. |
 | Geest | De eerste dode speler kan na latere sterfgevallen een beperkte letterhint geven. |
 
@@ -74,4 +74,4 @@ De regressietests controleren onder meer:
 - dat iedere rol een expliciete implementatiestatus heeft;
 - dat alle combinaties voor dubbele rollen symmetrisch worden beoordeeld;
 - dat roedelacties, doelvalidatie, winsttelling en eindonthulling geen geheime informatie lekken;
-- dat Heks, Cupido, Sheriff en Dief hun volledige serverflow doorlopen.
+- dat Heks, Cupido, Sheriff, Dief en Beschermengel hun volledige serverflow doorlopen.

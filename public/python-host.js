@@ -50,6 +50,10 @@ const pythonActionList = document.createElement("div");
 pythonActionList.className = "python-action-list";
 document.querySelector("#game-controls > div").append(pythonActionList);
 
+const pythonNarratorLog = document.createElement("div");
+pythonNarratorLog.className = "card python-narrator-log hidden";
+document.querySelector("#winner-card").before(pythonNarratorLog);
+
 const pythonRematchButton = document.createElement("button");
 pythonRematchButton.type = "button";
 pythonRematchButton.className = "primary python-rematch-button";
@@ -93,10 +97,30 @@ render = function renderPythonHostState(state) {
     const ability = document.createElement("small");
     ability.textContent = action.ability;
     details.append(name, ability);
+    if (action.detail) {
+      const choice = document.createElement("span");
+      choice.className = "python-action-detail";
+      choice.textContent = action.detail;
+      details.append(choice);
+    }
     row.append(marker, details);
     return row;
   });
   pythonActionList.replaceChildren(...actionRows);
+
+  const narratorEntries = state.narratorLog || [];
+  pythonNarratorLog.classList.toggle("hidden", !narratorEntries.length || state.phase === "night_wolves");
+  if (narratorEntries.length && state.phase !== "night_wolves") {
+    const heading = document.createElement("strong");
+    heading.textContent = "Vertellersamenvatting van de laatste nacht";
+    const list = document.createElement("ul");
+    list.replaceChildren(...narratorEntries.map((entry) => {
+      const item = document.createElement("li");
+      item.textContent = entry;
+      return item;
+    }));
+    pythonNarratorLog.replaceChildren(heading, list);
+  }
 
   const progress = state.actionProgress || { submitted: 0, total: 0 };
   const waiting = progress.total > progress.submitted;

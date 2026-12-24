@@ -305,6 +305,56 @@ class PythonGameTests(unittest.TestCase):
         self.assertEqual(server.player_state(players[2])["self"]["roleInfo"][0]["name"], "Ziener")
         self.assertEqual(server.player_state(players[1])["self"]["roleInfo"][0]["name"], "Dief")
 
+    def test_guardian_angel_blocks_werewolf_attack(self):
+        players = self.add_players(4)
+        for player, role_id in zip(players, ("werewolf", "seer", "guardian_angel", "villager")):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        server.game["round"] = 1
+        server.game["seerWasAssigned"] = True
+        server.submit_action(players[0], players[3]["id"])
+        server.submit_action(players[1], players[0]["id"])
+        server.submit_special_action(players[2], {"targetId": players[3]["id"]})
+        self.assertEqual(server.action_progress(), {"submitted": 3, "total": 3})
+        guardian_status = next(status for status in server.action_status() if status["playerId"] == players[2]["id"])
+        self.assertEqual(guardian_status["detail"], "Beschermt Player 3")
+        server.advance_game()
+        self.assertTrue(players[3]["alive"])
+        self.assertEqual(server.game["lastEvent"]["type"], "safe_night")
+        self.assertIn("De Beschermengel blokkeerde de aanval op Player 3.", server.game["narratorLog"])
+        self.assertEqual(server.host_state()["narratorLog"], server.game["narratorLog"])
+        self.assertNotIn("narratorLog", server.display_state())
+
+    def test_guardian_angel_may_protect_self(self):
+        players = self.add_players(4)
+        players[0]["role"] = "guardian_angel"
+        for player in players[1:]:
+            player["role"] = "villager"
+        server.game["phase"] = "night_wolves"
+        server.submit_special_action(players[0], {"targetId": players[0]["id"]})
+        self.assertEqual(server.game["specialActions"][players[0]["id"]]["targetId"], players[0]["id"])
+        self.assertIn("jezelf", server.player_instruction(players[0]))
+
+    def test_guardian_and_witch_actions_resolve_in_parallel(self):
+        players = self.add_players(5)
+        roles = ("werewolf", "seer", "guardian_angel", "witch", "villager")
+        for player, role_id in zip(players, roles):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        server.game["round"] = 1
+        server.game["seerWasAssigned"] = True
+        server.submit_action(players[0], players[4]["id"])
+        server.submit_action(players[1], players[0]["id"])
+        server.submit_special_action(players[2], {"targetId": players[4]["id"]})
+        server.submit_special_action(players[3], {"choice": "revive"})
+
+        server.advance_game()
+
+        self.assertTrue(players[4]["alive"])
+        self.assertTrue(players[3]["witchReviveUsed"])
+        self.assertTrue(any("Heks" in entry and "Geneest Player 4" in entry for entry in server.game["narratorLog"]))
+        self.assertIn("De Beschermengel blokkeerde de aanval op Player 4.", server.game["narratorLog"])
+
     def test_witch_waits_for_wolves_then_can_save_once(self):
         players = self.add_players(4)
         for player, role_id in zip(players, ("werewolf", "seer", "witch", "villager")):

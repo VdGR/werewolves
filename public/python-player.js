@@ -52,6 +52,7 @@ function renderPythonSpecialAction(action) {
     witch: "Kracht van de Heks",
     cupid: "Kracht van Cupido",
     thief: "Kracht van de Dief",
+    guardian: "Kracht van de Beschermengel",
   }[action.kind] || "Speciale kracht";
   const title = document.createElement("strong");
   title.className = "python-special-title";
@@ -122,7 +123,7 @@ function renderPythonSpecialAction(action) {
     confirm.textContent = "Bevestig geliefden";
     confirm.addEventListener("click", () => pythonSubmitSpecial({ targetIds: [...pythonCupidSelection] }));
     controls.append(confirm);
-  } else {
+  } else if (action.kind === "thief") {
     title.textContent = "Van wie steel je de rolkaart?";
     status.textContent = "Jullie wisselen van hoofdrol zodra de nacht is afgerond.";
     for (const target of action.targets) {
@@ -132,6 +133,17 @@ function renderPythonSpecialAction(action) {
       steal.textContent = target.name;
       steal.addEventListener("click", () => pythonSubmitSpecial({ targetId: target.id }));
       controls.append(steal);
+    }
+  } else {
+    title.textContent = "Wie bescherm je deze nacht?";
+    status.textContent = "Een aanval van de weerwolven op deze speler mislukt.";
+    for (const target of action.targets) {
+      const protect = document.createElement("button");
+      protect.type = "button";
+      protect.className = "target-button";
+      protect.textContent = target.name;
+      protect.addEventListener("click", () => pythonSubmitSpecial({ targetId: target.id }));
+      controls.append(protect);
     }
   }
   pythonSpecialCard.replaceChildren(eyebrow, title, status, controls);

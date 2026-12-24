@@ -276,6 +276,27 @@
   color: var(--muted);
 }
 
+.python-ui .python-action-detail {
+  margin-top: 0.1rem;
+  color: #f2e7cb;
+  font-size: 0.86rem;
+  font-weight: 700;
+}
+
+.python-ui .python-narrator-log {
+  margin-top: 0.85rem;
+  padding: 0.75rem;
+  border: 1px solid rgba(231, 199, 122, 0.28);
+  border-radius: 0.7rem;
+  background: rgba(231, 199, 122, 0.07);
+}
+
+.python-ui .python-narrator-log ul {
+  margin: 0.45rem 0 0;
+  padding-left: 1.15rem;
+  color: var(--muted);
+}
+
 .python-ui .python-action-marker {
   font-weight: 900;
   text-align: center;
