@@ -346,6 +346,33 @@ class PythonGameTests(unittest.TestCase):
         self.assertEqual([role["id"] for role in public[0]["revealedRoles"]], ["werewolf", "sheriff"])
         self.assertEqual(public[1]["revealedRoles"][0]["id"], "seer")
 
+    def test_rematch_keeps_player_sessions_and_returns_to_lobby(self):
+        players = self.add_players(4)
+        original_tokens = [player["token"] for player in players]
+        original_codes = [player["resumeCode"] for player in players]
+        players[0]["connected"] = True
+        for player, role_id in zip(players, ("werewolf", "seer", "witch", "villager")):
+            player["role"] = role_id
+            player["alive"] = False
+        server.game["phase"] = "ended"
+        server.game["winner"] = "village"
+        server.game["round"] = 3
+
+        server.prepare_rematch()
+
+        self.assertEqual(server.game["phase"], "lobby")
+        self.assertEqual(server.game["round"], 0)
+        self.assertEqual([player["token"] for player in server.game["players"]], original_tokens)
+        self.assertEqual([player["resumeCode"] for player in server.game["players"]], original_codes)
+        self.assertTrue(server.game["players"][0]["connected"])
+        self.assertTrue(all(player["alive"] and player["role"] is None for player in server.game["players"]))
+
+    def test_rematch_is_rejected_before_game_ends(self):
+        self.add_players(4)
+        server.game["phase"] = "day_vote"
+        with self.assertRaisesRegex(ValueError, "pas na het einde"):
+            server.prepare_rematch()
+
     def test_oversized_avatar_is_safely_ignored(self):
         with mock.patch("base64.b64decode", return_value=b"x" * 2_750_001):
             self.assertIsNone(server.process_avatar("data:image/jpeg;base64,anything"))

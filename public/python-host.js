@@ -46,6 +46,21 @@ const pythonActionList = document.createElement("div");
 pythonActionList.className = "python-action-list";
 document.querySelector("#game-controls > div").append(pythonActionList);
 
+const pythonRematchButton = document.createElement("button");
+pythonRematchButton.type = "button";
+pythonRematchButton.className = "primary python-rematch-button";
+pythonRematchButton.textContent = "Nieuw spel met dezelfde spelers";
+pythonRematchButton.addEventListener("click", async () => {
+  pythonRematchButton.disabled = true;
+  hostError.textContent = "";
+  try {
+    await request("/api/host/rematch", { method: "POST", body: "{}" });
+  } catch (error) {
+    hostError.textContent = error.message;
+    pythonRematchButton.disabled = false;
+  }
+});
+
 const pythonBasePhasePrompt = phasePrompt;
 phasePrompt = function pythonPhasePrompt(phase) {
   if (phase === "night_wolves") return "Alle automatische nachtrollen kiezen nu tegelijk op hun eigen gsm.";
@@ -61,6 +76,7 @@ advanceLabel = function pythonAdvanceLabel(phase) {
 const pythonBaseHostRender = render;
 render = function renderPythonHostState(state) {
   pythonBaseHostRender(state);
+  if (state.phase === "ended") document.querySelector("#winner-card").append(pythonRematchButton);
   const actionRows = (state.actionStatus || []).map((action) => {
     const row = document.createElement("div");
     row.className = `python-action-row ${action.submitted ? "complete" : "pending"}`;

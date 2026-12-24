@@ -703,6 +703,23 @@ def start_game(werewolf_count=None, role_counts=None, dual=False):
     set_phase("night_wolves")
 
 
+def prepare_rematch():
+    """Return to the lobby while preserving connected player sessions."""
+    global game
+    if game["phase"] != "ended":
+        raise ValueError("Een nieuw spel met dezelfde spelers kan pas na het einde.")
+    players = game["players"]
+    game = new_game()
+    game["players"] = players
+    for player in players:
+        player["role"] = None
+        player["secondaryRole"] = None
+        player["alive"] = True
+        player["witchKillUsed"] = False
+        player["witchReviveUsed"] = False
+    broadcast()
+
+
 def process_avatar(data_url):
     """Create a centered square JPEG. Returns None if Pillow/data is unavailable."""
     if not data_url or not isinstance(data_url, str) or not data_url.startswith("data:image/"):
@@ -942,6 +959,10 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path == "/api/host/advance":
                     self.require_host(query)
                     advance_game()
+                    return self.send_json(200, {"ok": True})
+                if url.path == "/api/host/rematch":
+                    self.require_host(query)
+                    prepare_rematch()
                     return self.send_json(200, {"ok": True})
                 if url.path == "/api/host/reset":
                     self.require_host(query)

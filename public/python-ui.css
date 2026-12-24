@@ -140,6 +140,12 @@
   opacity: 0.62;
 }
 
+.python-ui .python-rematch-button {
+  display: block;
+  width: 100%;
+  margin-top: 0.9rem;
+}
+
 .python-ui .python-special-title {
   display: block;
   font-size: 1.2rem;
