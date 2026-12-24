@@ -11,7 +11,6 @@ const PORT = Number(process.env.PORT || 3000);
 const PUBLIC_DIR = path.join(__dirname, "public");
 const HOST_KEY = process.env.HOST_KEY || crypto.randomBytes(3).toString("hex").toUpperCase();
 const DEMO_MODE = process.env.DEMO_MODE === "1";
-const CONTAINERIZED = process.env.CONTAINERIZED === "1";
 const PUBLIC_URL = normalizePublicUrl(process.env.PUBLIC_URL);
 
 function normalizePublicUrl(value) {
@@ -535,7 +534,7 @@ function isLoopbackRequest(request) {
 
 async function displayConfig(request) {
   const requestUrl = new URL(request.url, `http://${request.headers.host || `localhost:${PORT}`}`);
-  const [recommended] = PUBLIC_URL || CONTAINERIZED ? [] : getNetworkCandidates();
+  const [recommended] = PUBLIC_URL ? [] : getNetworkCandidates();
   const playerUrl = PUBLIC_URL || (recommended
     ? `http://${recommended.address}:${PORT}`
     : requestUrl.origin);
@@ -751,9 +750,6 @@ server.listen(PORT, "0.0.0.0", () => {
     console.log("\nConfigured public links:");
     console.log(`Players:         ${PUBLIC_URL}`);
     console.log(`Host controller: ${PUBLIC_URL}/host?key=${HOST_KEY}`);
-  } else if (CONTAINERIZED) {
-    console.log("\nOpen the laptop display using this computer's LAN hostname or IP.");
-    console.log("The QR codes will use the same address that was used to open the display.");
   } else if (recommended) {
     console.log(`\nRecommended ${recommended.kind} links (${recommended.interfaceName}):`);
     console.log(`Players:         http://${recommended.address}:${PORT}`);
@@ -770,5 +766,5 @@ server.listen(PORT, "0.0.0.0", () => {
   }
 
   console.log("\nKeep this terminal open while playing.");
-  console.log("Set SHOW_ALL_ADDRESSES=1 to include Docker, VPN, and other virtual interfaces.");
+  console.log("Set SHOW_ALL_ADDRESSES=1 to include VPN and other virtual interfaces.");
 });

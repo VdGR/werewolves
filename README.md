@@ -82,39 +82,6 @@ Run the Python game regression tests with:
 python3 -m unittest discover -s test -p "test_python_server.py" -v
 ```
 
-## Run with Docker on a local LAN
-
-On a Linux laptop with Docker Engine and Docker Compose, build and start the game with:
-
-```bash
-docker compose up --build -d
-docker compose logs -f werewolves
-```
-
-Docker publishes container port `3000` on the machine running Docker. Read the private display URL from the logs, replacing `localhost` with that machine's LAN hostname or IP when Docker is remote or virtualized. The QR codes use the same address that opened the display. Allow inbound TCP port `3000` through the machine's firewall if other devices cannot connect.
-
-To choose another port or keep a stable host key:
-
-```bash
-PORT=8080 HOST_KEY=MYSECRET docker compose up --build -d
-```
-
-When Docker runs inside a separate NAT virtual machine (including VMware NAT/VMnet8), Docker publishes the port on the guest VM. To reach it through the Windows host, either switch the VM adapter to **Bridged** mode or configure VMware to forward the Windows host port to the guest port. If a proxy or port forward changes the public address, provide that address at runtime:
-
-```bash
-PUBLIC_URL=http://YOUR-LAN-HOSTNAME:3000 docker compose up --build -d
-```
-
-`PUBLIC_URL` is runtime configuration, not an address embedded in the image. It may use a LAN DNS/mDNS hostname instead of a fixed IP. The URL must point to the host and port that forwards to the VM's game port.
-
-Stop the game with:
-
-```bash
-docker compose down
-```
-
-Game state is kept in memory and is lost when the container is replaced or restarted.
-
 During the lobby, the laptop display renders local SVG QR codes for both the player link and the private host controller. The host QR is hidden by default and automatically disappears 20 seconds after being revealed. QR generation does not use an internet service. Links intentionally use plain HTTP because local HTTPS without a trusted certificate causes certificate failures on phones; the game sends no traffic outside the LAN.
 
 Players reconnect automatically after ordinary Wi-Fi loss or a page refresh. Each player also receives a six-digit recovery code that can restore the same player session on another phone by entering the original name and code.
@@ -133,7 +100,7 @@ npm run demo
 
 It opens one browser page with the shared village display filling the entire left half. The right half contains the host controller and four independent player phones. The demo creates four random names, lets the server randomly assign a balanced role set, submits valid random actions, advances every phase, and automatically starts a new game after a winner. A live status pill shows the current phase and time until the next transition. Use the toolbar to pause, change the speed, or reroll immediately. Demo control endpoints are enabled only by this command and only accept requests from the laptop itself.
 
-The server ranks physical Wi-Fi and Ethernet interfaces and prints the most likely LAN address as the recommended link. Docker and other virtual interfaces are hidden by default. For network troubleshooting, include every detected interface with:
+The server ranks physical Wi-Fi and Ethernet interfaces and prints the most likely LAN address as the recommended link. Virtual interfaces are hidden by default. For network troubleshooting, include every detected interface with:
 
 ```bash
 SHOW_ALL_ADDRESSES=1 npm start
