@@ -312,6 +312,28 @@ class PythonGameTests(unittest.TestCase):
         server.game["phase"] = "night_wolves"
         self.assertFalse(server.special_action_state(players[2])["canKill"])
 
+    def test_sheriff_is_public_and_vote_counts_twice(self):
+        players = self.add_players(3)
+        players[0]["role"] = "villager"
+        players[0]["secondaryRole"] = "sheriff"
+        players[1]["role"] = "villager"
+        players[2]["role"] = "villager"
+        server.game["phase"] = "day_vote"
+        server.game["actions"] = {
+            players[0]["id"]: players[1]["id"],
+            players[1]["id"]: players[2]["id"],
+            players[2]["id"]: players[2]["id"],
+        }
+        target_id, tied = server.tally_votes()
+        self.assertIsNone(target_id)
+        self.assertTrue(tied)
+        self.assertEqual(server.public_players()[0]["publicTitles"], ["Sheriff"])
+
+        players[0]["secondaryRole"] = None
+        target_id, tied = server.tally_votes()
+        self.assertEqual(target_id, players[2]["id"])
+        self.assertFalse(tied)
+
     def test_oversized_avatar_is_safely_ignored(self):
         with mock.patch("base64.b64decode", return_value=b"x" * 2_750_001):
             self.assertIsNone(server.process_avatar("data:image/jpeg;base64,anything"))

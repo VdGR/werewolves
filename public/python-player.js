@@ -167,6 +167,14 @@ render = function renderPythonState(state) {
     pythonNightGuide.replaceChildren(eyebrow, roles, instruction);
   }
   renderPythonSpecialAction(state.specialAction);
+  document.querySelectorAll("#players .player-chip").forEach((chip, index) => {
+    const player = state.players[index];
+    if (!player?.publicTitles?.includes("Sheriff")) return;
+    const badge = document.createElement("span");
+    badge.className = "python-public-title";
+    badge.textContent = "★ Sheriff";
+    chip.append(badge);
+  });
   document.querySelector("#python-private-info")?.remove();
   if (state.self?.privateInfo?.length) {
     const info = document.createElement("div");

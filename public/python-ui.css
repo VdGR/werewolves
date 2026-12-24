@@ -79,6 +79,31 @@
   font-size: 1.35rem;
 }
 
+.python-ui .python-public-title {
+  display: inline-flex;
+  width: fit-content;
+  margin-left: 0.35rem;
+  padding: 0.1rem 0.45rem;
+  border: 1px solid rgba(235, 190, 86, 0.48);
+  border-radius: 999px;
+  color: #ffe49a;
+  background: rgba(130, 88, 20, 0.38);
+  font-size: 0.7rem;
+  font-weight: 900;
+  white-space: nowrap;
+}
+
+.python-ui .python-character-title {
+  position: absolute;
+  z-index: 8;
+  top: -0.5rem;
+  left: 50%;
+  color: #ffe49a;
+  font-size: 1.2rem;
+  transform: translateX(-50%);
+  filter: drop-shadow(0 0 7px rgba(235, 190, 86, 0.65));
+}
+
 .python-ui .python-special-title {
   display: block;
   font-size: 1.2rem;

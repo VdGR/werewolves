@@ -78,7 +78,7 @@ ROLE_MAP = {role["id"]: role for role in ROLES}
 PUBLIC_ROLE_KEYS = ("id", "name", "team", "abilityType", "description", "automated", "minimum")
 FULLY_AUTOMATED_ROLES = {
     "villager", "seer", "apprentice_seer", "fool", "tanner", "mason",
-    "hierophant", "mortician", "lycan", "werewolf", "minion", "witch", "cupid",
+    "hierophant", "mortician", "lycan", "werewolf", "minion", "witch", "cupid", "sheriff",
 }
 PARTIALLY_AUTOMATED_ROLES = {
     "alpha_werewolf", "big_bad_wolf", "mystic_wolf", "omega_wolf",
@@ -178,7 +178,10 @@ def alive_players():
 
 def public_players():
     return [
-        {key: player.get(key) for key in ("id", "name", "alive", "connected", "avatarVersion")}
+        {
+            **{key: player.get(key) for key in ("id", "name", "alive", "connected", "avatarVersion")},
+            "publicTitles": ["Sheriff"] if has_role(player, "sheriff") and game["phase"] != "lobby" else [],
+        }
         for player in game["players"]
     ]
 
@@ -493,7 +496,8 @@ def tally_votes(voter_filter=lambda _player: True):
     for voter_id, target_id in game["actions"].items():
         voter = player_by_id(voter_id)
         if voter and voter["alive"] and voter_filter(voter):
-            counts[target_id] += 1
+            weight = 2 if game["phase"] == "day_vote" and has_role(voter, "sheriff") else 1
+            counts[target_id] += weight
     if not counts:
         return None, False
     highest = max(counts.values())

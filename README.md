@@ -78,6 +78,8 @@ In the Python version, all automatically supported night roles act in parallel. 
 
 The Python server fully processes the Witch and Cupid. The Witch has one healing potion and one poison potion for the entire game and may use at most one per night after the pack has chosen. Cupid is available from six players, links exactly two Lovers on the first night, and a Lover's death also eliminates their partner.
 
+The Sheriff is also fully processed as a public additional role. Every player sees the Sheriff badge, and the Sheriff's daytime vote counts twice.
+
 Run the Python game regression tests with:
 
 ```bash
