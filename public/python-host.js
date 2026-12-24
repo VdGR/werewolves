@@ -32,6 +32,13 @@ renderRolePicker = function renderPythonRolePicker() {
       partial: "De basisactie werkt; de spelleider verwerkt de speciale kracht.",
       host: "De spelleider verwerkt deze kracht volgens de kaarttekst.",
     }[role.implementation] || "De spelleider verwerkt deze kracht.";
+    const unavailable = latestPlayerCount < (role.minimumPlayers || 4);
+    const row = counter.closest(".role-option");
+    row?.classList.toggle("python-role-unavailable", unavailable);
+    const buttons = [...(row?.querySelectorAll("button") || [])];
+    if (buttons[0]) buttons[0].disabled = unavailable && !(selectedRoleCounts[role.id] > 0);
+    if (buttons[1]) buttons[1].disabled = unavailable;
+    if (unavailable) support.textContent = `Vanaf ${role.minimumPlayers} spelers`;
   }
 };
 

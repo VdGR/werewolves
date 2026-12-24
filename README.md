@@ -76,6 +76,8 @@ The QR dependency is optional: without it, the application still runs and shows 
 
 In the Python version, all automatically supported night roles act in parallel. The host sees a live completion checklist and cannot end the night until every required action is submitted. Secret targets are not shown on the host screen. The host-controller QR remains visible on the shared display without a reveal button or timeout. Roles marked **host-begeleid** still require the host to resolve their special tabletop effects manually.
 
+The Python server fully processes the Witch and Cupid. The Witch has one healing potion and one poison potion for the entire game and may use at most one per night after the pack has chosen. Cupid is available from six players, links exactly two Lovers on the first night, and a Lover's death also eliminates their partner.
+
 Run the Python game regression tests with:
 
 ```bash

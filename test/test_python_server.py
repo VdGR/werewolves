@@ -252,6 +252,63 @@ class PythonGameTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "Mason requires at least 2"):
             server.start_game(role_counts={"werewolf": 1, "seer": 1, "mason": 1, "villager": 1})
 
+    def test_cupid_requires_at_least_six_players(self):
+        self.add_players(4)
+        with self.assertRaisesRegex(ValueError, "minstens 6 spelers"):
+            server.start_game(role_counts={"werewolf": 1, "seer": 1, "cupid": 1, "villager": 1})
+
+        server.game = server.new_game()
+        self.add_players(6)
+        with self.assertRaisesRegex(ValueError, "maar één Cupido"):
+            server.start_game(role_counts={"werewolf": 1, "seer": 1, "cupid": 2, "villager": 2})
+
+    def test_cupid_links_two_lovers_and_death_cascades(self):
+        players = self.add_players(6)
+        for player, role_id in zip(players, ("werewolf", "seer", "cupid", "villager", "villager", "villager")):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        server.game["round"] = 1
+        server.submit_special_action(players[2], {"targetIds": [players[3]["id"], players[4]["id"]]})
+        self.assertEqual(server.game["lovers"], [players[3]["id"], players[4]["id"]])
+        self.assertIn(players[4]["name"], server.player_state(players[3])["self"]["privateInfo"][0])
+        eliminated = server.eliminate_with_lovers([players[3]])
+        self.assertEqual({player["id"] for player in eliminated}, {players[3]["id"], players[4]["id"]})
+
+    def test_witch_waits_for_wolves_then_can_save_once(self):
+        players = self.add_players(4)
+        for player, role_id in zip(players, ("werewolf", "seer", "witch", "villager")):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        server.game["round"] = 1
+        state = server.special_action_state(players[2])
+        self.assertTrue(state["waitingForWolves"])
+        with self.assertRaisesRegex(ValueError, "Wacht tot de weerwolven"):
+            server.submit_special_action(players[2], {"choice": "pass"})
+        server.submit_action(players[0], players[3]["id"])
+        server.submit_action(players[1], players[0]["id"])
+        state = server.special_action_state(players[2])
+        self.assertEqual(state["wolfVictim"]["id"], players[3]["id"])
+        server.submit_special_action(players[2], {"choice": "revive"})
+        server.advance_game()
+        self.assertTrue(players[3]["alive"])
+        self.assertTrue(players[2]["witchReviveUsed"])
+
+    def test_witch_poison_is_one_use_and_kills_target(self):
+        players = self.add_players(5)
+        for player, role_id in zip(players, ("werewolf", "seer", "witch", "villager", "villager")):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        server.game["round"] = 1
+        server.submit_action(players[0], players[3]["id"])
+        server.submit_action(players[1], players[0]["id"])
+        server.submit_special_action(players[2], {"choice": "kill", "targetId": players[4]["id"]})
+        server.advance_game()
+        self.assertFalse(players[3]["alive"])
+        self.assertFalse(players[4]["alive"])
+        self.assertTrue(players[2]["witchKillUsed"])
+        server.game["phase"] = "night_wolves"
+        self.assertFalse(server.special_action_state(players[2])["canKill"])
+
     def test_oversized_avatar_is_safely_ignored(self):
         with mock.patch("base64.b64decode", return_value=b"x" * 2_750_001):
             self.assertIsNone(server.process_avatar("data:image/jpeg;base64,anything"))

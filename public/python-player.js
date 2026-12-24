@@ -11,6 +11,107 @@ pythonNightGuide.id = "python-night-guide";
 pythonNightGuide.className = "card python-night-guide hidden";
 document.querySelector("#action-card").before(pythonNightGuide);
 
+const pythonSpecialCard = document.createElement("section");
+pythonSpecialCard.id = "python-special-action";
+pythonSpecialCard.className = "card python-special-action hidden";
+document.querySelector("#action-card").before(pythonSpecialCard);
+let pythonCupidSelection = new Set();
+let pythonLatestSpecialAction = null;
+
+async function pythonSubmitSpecial(payload) {
+  const status = pythonSpecialCard.querySelector(".python-special-status");
+  if (status) status.textContent = "Keuze opslaan…";
+  try {
+    await request(`/api/special-action?token=${encodeURIComponent(token)}`, {
+      method: "POST",
+      body: JSON.stringify(payload),
+    });
+  } catch (error) {
+    if (status) status.textContent = error.message;
+  }
+}
+
+function renderPythonSpecialAction(action) {
+  pythonLatestSpecialAction = action;
+  pythonSpecialCard.classList.toggle("hidden", !action);
+  if (!action) return;
+
+  const eyebrow = document.createElement("p");
+  eyebrow.className = "eyebrow";
+  eyebrow.textContent = action.kind === "witch" ? "Kracht van de Heks" : "Kracht van Cupido";
+  const title = document.createElement("strong");
+  title.className = "python-special-title";
+  const status = document.createElement("p");
+  status.className = "python-special-status";
+
+  if (action.submitted) {
+    title.textContent = "Je keuze is opgeslagen";
+    status.textContent = "Wacht tot de spelleider de nacht afrondt.";
+    pythonSpecialCard.replaceChildren(eyebrow, title, status);
+    return;
+  }
+
+  const controls = document.createElement("div");
+  controls.className = "python-special-controls";
+  if (action.kind === "witch") {
+    title.textContent = "Gebruik maximaal één drankje deze nacht";
+    if (action.waitingForWolves) {
+      status.textContent = "Wacht tot de weerwolven hun slachtoffer hebben gekozen.";
+    } else {
+      status.textContent = action.wolfVictim
+        ? `${action.wolfVictim.name} is aangevallen. Wil je ingrijpen?`
+        : "De aanval heeft geen slachtoffer. Je kunt vergiftigen of passen.";
+      if (action.canRevive) {
+        const revive = document.createElement("button");
+        revive.type = "button";
+        revive.className = "primary";
+        revive.textContent = `Red ${action.wolfVictim.name}`;
+        revive.addEventListener("click", () => pythonSubmitSpecial({ choice: "revive" }));
+        controls.append(revive);
+      }
+      if (action.canKill) {
+        for (const target of action.targets) {
+          const kill = document.createElement("button");
+          kill.type = "button";
+          kill.className = "danger small";
+          kill.textContent = `Vergiftig ${target.name}`;
+          kill.addEventListener("click", () => pythonSubmitSpecial({ choice: "kill", targetId: target.id }));
+          controls.append(kill);
+        }
+      }
+      const pass = document.createElement("button");
+      pass.type = "button";
+      pass.className = "ghost";
+      pass.textContent = "Gebruik geen drankje";
+      pass.addEventListener("click", () => pythonSubmitSpecial({ choice: "pass" }));
+      controls.append(pass);
+    }
+  } else {
+    title.textContent = "Kies precies twee geliefden";
+    status.textContent = `${pythonCupidSelection.size} van 2 gekozen`;
+    for (const target of action.targets) {
+      const choice = document.createElement("button");
+      choice.type = "button";
+      choice.className = `target-button${pythonCupidSelection.has(target.id) ? " selected" : ""}`;
+      choice.textContent = target.name;
+      choice.addEventListener("click", () => {
+        if (pythonCupidSelection.has(target.id)) pythonCupidSelection.delete(target.id);
+        else if (pythonCupidSelection.size < 2) pythonCupidSelection.add(target.id);
+        renderPythonSpecialAction(pythonLatestSpecialAction);
+      });
+      controls.append(choice);
+    }
+    const confirm = document.createElement("button");
+    confirm.type = "button";
+    confirm.className = "primary";
+    confirm.disabled = pythonCupidSelection.size !== 2;
+    confirm.textContent = "Bevestig geliefden";
+    confirm.addEventListener("click", () => pythonSubmitSpecial({ targetIds: [...pythonCupidSelection] }));
+    controls.append(confirm);
+  }
+  pythonSpecialCard.replaceChildren(eyebrow, title, status, controls);
+}
+
 const pythonBaseRender = render;
 render = function renderPythonState(state) {
   if (state.sessionExpired) {
@@ -39,6 +140,7 @@ render = function renderPythonState(state) {
     instruction.textContent = state.instruction;
     pythonNightGuide.replaceChildren(eyebrow, roles, instruction);
   }
+  renderPythonSpecialAction(state.specialAction);
   document.querySelector("#python-private-info")?.remove();
   if (state.self?.privateInfo?.length) {
     const info = document.createElement("div");

@@ -78,7 +78,7 @@ ROLE_MAP = {role["id"]: role for role in ROLES}
 PUBLIC_ROLE_KEYS = ("id", "name", "team", "abilityType", "description", "automated", "minimum")
 FULLY_AUTOMATED_ROLES = {
     "villager", "seer", "apprentice_seer", "fool", "tanner", "mason",
-    "hierophant", "mortician", "lycan", "werewolf", "minion",
+    "hierophant", "mortician", "lycan", "werewolf", "minion", "witch", "cupid",
 }
 PARTIALLY_AUTOMATED_ROLES = {
     "alpha_werewolf", "big_bad_wolf", "mystic_wolf", "omega_wolf",
@@ -108,6 +108,7 @@ def public_role(role):
     else:
         result["implementation"] = "host"
     result["automated"] = result["implementation"] == "automatic"
+    result["minimumPlayers"] = 6 if role["id"] == "cupid" else 4
     return result
 
 
@@ -130,7 +131,7 @@ def new_game():
         "phase": "lobby", "round": 0, "players": [], "actions": {},
         "pendingNightVictimId": None, "lastEvent": None, "winner": None,
         "dualRoleMode": False, "revision": 0, "seerWasAssigned": False,
-        "specialWinners": [],
+        "specialWinners": [], "specialActions": {}, "lovers": [],
     }
 
 
@@ -180,6 +181,56 @@ def public_players():
         {key: player.get(key) for key in ("id", "name", "alive", "connected", "avatarVersion")}
         for player in game["players"]
     ]
+
+
+def wolf_action_complete():
+    voters = [player for player in alive_players() if has_property(player, "packVoter")]
+    return all(player["id"] in game["actions"] for player in voters)
+
+
+def current_wolf_victim():
+    if not wolf_action_complete():
+        return None
+    target_id, tied = tally_votes(lambda player: has_property(player, "packVoter"))
+    return None if tied else player_by_id(target_id)
+
+
+def witch_needs_action(player):
+    return has_role(player, "witch") and player["alive"] and not (
+        player.get("witchKillUsed", False) and player.get("witchReviveUsed", False)
+    )
+
+
+def cupid_needs_action(player):
+    return (
+        has_role(player, "cupid") and player["alive"] and game["round"] == 1 and
+        (not game["lovers"] or player["id"] in game["specialActions"])
+    )
+
+
+def special_action_state(player):
+    if game["phase"] != "night_wolves" or not player["alive"]:
+        return None
+    submitted = game["specialActions"].get(player["id"])
+    if witch_needs_action(player):
+        victim = current_wolf_victim()
+        return {
+            "kind": "witch", "submitted": bool(submitted), "selection": submitted,
+            "waitingForWolves": not wolf_action_complete(),
+            "canRevive": bool(victim) and not player.get("witchReviveUsed", False),
+            "canKill": not player.get("witchKillUsed", False),
+            "wolfVictim": {"id": victim["id"], "name": victim["name"]} if victim else None,
+            "targets": [
+                {"id": target["id"], "name": target["name"]}
+                for target in alive_players() if target is not player
+            ],
+        }
+    if cupid_needs_action(player):
+        return {
+            "kind": "cupid", "submitted": bool(submitted), "selection": submitted,
+            "targets": [{"id": target["id"], "name": target["name"]} for target in alive_players()],
+        }
+    return None
 
 
 def available_targets(player):
@@ -257,6 +308,11 @@ def player_state(player):
     if has_role(player, "mortician") and game["lastEvent"] and game["lastEvent"].get("type") in ("death", "banishment"):
         cause = "nachtelijke aanval" if game["lastEvent"]["type"] == "death" else "dorpsstemming"
         private_info.append(f'Doodsoorzaak: {cause}.')
+    if player["id"] in game["lovers"]:
+        partner_id = next((lover_id for lover_id in game["lovers"] if lover_id != player["id"]), None)
+        partner = player_by_id(partner_id)
+        if partner:
+            private_info.append(f'Jouw geliefde is {partner["name"]}. Als één van jullie sterft, sterft de ander mee.')
     return {
         "revision": game["revision"], "phase": game["phase"],
         "phaseLabel": PHASE_LABELS[game["phase"]], "round": game["round"],
@@ -272,6 +328,7 @@ def player_state(player):
         "instruction": player_instruction(player), "targets": available_targets(player),
         "selectedTargetId": own_action, "vision": vision, "event": game["lastEvent"],
         "winner": game["winner"], "specialWinners": game["specialWinners"],
+        "specialAction": special_action_state(player),
     }
 
 
@@ -288,7 +345,13 @@ def action_progress():
         eligible = alive_players()
     else:
         eligible = []
-    return {"submitted": sum(player["id"] in game["actions"] for player in eligible), "total": len(eligible)}
+    submitted = sum(player["id"] in game["actions"] for player in eligible)
+    total = len(eligible)
+    if phase == "night_wolves":
+        special_players = [player for player in alive_players() if witch_needs_action(player) or cupid_needs_action(player)]
+        submitted += sum(player["id"] in game["specialActions"] for player in special_players)
+        total += len(special_players)
+    return {"submitted": submitted, "total": total}
 
 
 def action_status():
@@ -299,12 +362,18 @@ def action_status():
             player for player in alive_players()
             if has_property(player, "packVoter") or is_active_seer(player)
         ]
-        return [{
+        statuses = [{
             "playerId": player["id"],
             "name": player["name"],
             "ability": "Weerwolfaanval" if has_property(player, "packVoter") else "Visioen van de Ziener",
             "submitted": player["id"] in game["actions"],
         } for player in eligible]
+        statuses.extend({
+            "playerId": player["id"], "name": player["name"],
+            "ability": "Drank van de Heks" if has_role(player, "witch") else "Geliefden kiezen",
+            "submitted": player["id"] in game["specialActions"],
+        } for player in alive_players() if witch_needs_action(player) or cupid_needs_action(player))
+        return statuses
     if phase == "day_vote":
         return [{
             "playerId": player["id"], "name": player["name"], "ability": "Dorpsstem",
@@ -322,6 +391,43 @@ def submit_action(player, target_id):
     if target_id not in {target["id"] for target in available_targets(player)}:
         raise ValueError("Dit is geen geldige keuze.")
     game["actions"][player["id"]] = target_id
+    broadcast()
+
+
+def submit_special_action(player, payload):
+    if game["phase"] != "night_wolves" or not player["alive"]:
+        raise ValueError("Deze speciale actie is nu niet beschikbaar.")
+    if player["id"] in game["specialActions"]:
+        raise ValueError("Je speciale actie is al opgeslagen.")
+    if witch_needs_action(player):
+        choice = str(payload.get("choice") or "")
+        if not wolf_action_complete():
+            raise ValueError("Wacht tot de weerwolven hun keuze hebben gemaakt.")
+        if choice == "pass":
+            action = {"kind": "witch", "choice": "pass"}
+        elif choice == "revive":
+            victim = current_wolf_victim()
+            if not victim or player.get("witchReviveUsed", False):
+                raise ValueError("De genezingsdrank kan nu niet worden gebruikt.")
+            action = {"kind": "witch", "choice": "revive", "targetId": victim["id"]}
+        elif choice == "kill":
+            target = player_by_id(payload.get("targetId"))
+            if player.get("witchKillUsed", False) or not target or not target["alive"] or target is player:
+                raise ValueError("Dit is geen geldig doelwit voor de gifdrank.")
+            action = {"kind": "witch", "choice": "kill", "targetId": target["id"]}
+        else:
+            raise ValueError("Kies genezen, vergiftigen of passen.")
+        game["specialActions"][player["id"]] = action
+    elif cupid_needs_action(player):
+        target_ids = payload.get("targetIds")
+        if not isinstance(target_ids, list) or len(target_ids) != 2 or len(set(target_ids)) != 2:
+            raise ValueError("Cupido moet precies twee verschillende geliefden kiezen.")
+        if not all(player_by_id(target_id) and player_by_id(target_id)["alive"] for target_id in target_ids):
+            raise ValueError("Kies twee levende spelers als geliefden.")
+        game["lovers"] = list(target_ids)
+        game["specialActions"][player["id"]] = {"kind": "cupid", "targetIds": list(target_ids)}
+    else:
+        raise ValueError("Je hebt nu geen speciale actie.")
     broadcast()
 
 
@@ -375,6 +481,7 @@ def broadcast():
 def set_phase(phase, event=None):
     game["phase"] = phase
     game["actions"].clear()
+    game["specialActions"].clear()
     game["lastEvent"] = event
     broadcast()
 
@@ -406,15 +513,54 @@ def finish_if_needed():
     return True
 
 
+def eliminate_with_lovers(initial_players):
+    """Eliminate targets and cascade the permanent Lovers bond."""
+    eliminated = []
+    pending = [player for player in initial_players if player and player["alive"]]
+    while pending:
+        player = pending.pop(0)
+        if not player["alive"]:
+            continue
+        player["alive"] = False
+        eliminated.append(player)
+        if player["id"] in game["lovers"]:
+            partner_id = next((lover_id for lover_id in game["lovers"] if lover_id != player["id"]), None)
+            partner = player_by_id(partner_id)
+            if partner and partner["alive"]:
+                pending.append(partner)
+    return eliminated
+
+
 def advance_game():
     phase = game["phase"]
     if phase == "night_wolves":
         require_all_actions()
         target_id, tied = tally_votes(lambda player: has_property(player, "packVoter"))
-        victim = player_by_id(None if tied else target_id)
-        if victim and victim["alive"]:
-            victim["alive"] = False
-            set_phase("dawn", {"type": "death", "playerId": victim["id"], "message": f'{victim["name"]} heeft de nacht niet overleefd.'})
+        wolf_victim = player_by_id(None if tied else target_id)
+        night_deaths = []
+        saved = False
+        for player_id, action in list(game["specialActions"].items()):
+            witch = player_by_id(player_id)
+            if not witch or action.get("kind") != "witch":
+                continue
+            if action["choice"] == "revive" and wolf_victim and action.get("targetId") == wolf_victim["id"]:
+                saved = True
+                witch["witchReviveUsed"] = True
+            elif action["choice"] == "kill":
+                target = player_by_id(action.get("targetId"))
+                if target and target["alive"]:
+                    night_deaths.append(target)
+                witch["witchKillUsed"] = True
+        if wolf_victim and not saved:
+            night_deaths.insert(0, wolf_victim)
+        eliminated = eliminate_with_lovers(night_deaths)
+        if eliminated:
+            names = ", ".join(player["name"] for player in eliminated)
+            set_phase("dawn", {
+                "type": "death", "playerId": eliminated[0]["id"],
+                "playerIds": [player["id"] for player in eliminated],
+                "message": f"{names} heeft de nacht niet overleefd." if len(eliminated) == 1 else f"{names} hebben de nacht niet overleefd.",
+            })
         else:
             set_phase("dawn", {"type": "safe_night", "message": "Iedereen heeft de nacht overleefd."})
         if not finish_if_needed():
@@ -439,13 +585,21 @@ def advance_game():
         target_id, tied = tally_votes()
         victim = player_by_id(target_id)
         if victim and victim["alive"]:
-            victim["alive"] = False
+            eliminated = eliminate_with_lovers([victim])
             for role_id in ("fool", "tanner"):
                 if has_role(victim, role_id) and not any(winner["playerId"] == victim["id"] for winner in game["specialWinners"]):
                     game["specialWinners"].append({
                         "playerId": victim["id"], "name": victim["name"], "role": role_id,
                     })
-            set_phase("day_result", {"type": "banishment", "playerId": victim["id"], "role": victim["role"], "message": f'{victim["name"]} is door het dorp verbannen.'})
+            lover = next((player for player in eliminated if player is not victim), None)
+            message = f'{victim["name"]} is door het dorp verbannen.'
+            if lover:
+                message += f' {lover["name"]} stierf van verdriet.'
+            set_phase("day_result", {
+                "type": "banishment", "playerId": victim["id"],
+                "playerIds": [player["id"] for player in eliminated],
+                "role": victim["role"], "message": message,
+            })
         else:
             message = "De stemming eindigt gelijk. Niemand wordt verbannen." if tied else "Er zijn geen geldige stemmen. Niemand wordt verbannen."
             set_phase("day_result", {"type": "tie", "message": message})
@@ -510,6 +664,10 @@ def start_game(werewolf_count=None, role_counts=None, dual=False):
     expected = player_count * (2 if dual else 1)
     if len(selected) != expected:
         raise ValueError(f"Choose exactly {expected} roles; currently {len(selected)} are selected.")
+    if "cupid" in selected and player_count < 6:
+        raise ValueError("Cupido kan alleen worden gebruikt met minstens 6 spelers.")
+    if selected.count("cupid") > 1:
+        raise ValueError("Er kan maar één Cupido in een spel zitten.")
     if not any(ROLE_MAP[role_id]["isWolf"] and ROLE_MAP[role_id]["team"] == "werewolf" for role_id in selected):
         raise ValueError("Choose at least one Werewolf role that belongs to the Werewolf team.")
     for role in ROLES:
@@ -528,9 +686,13 @@ def start_game(werewolf_count=None, role_counts=None, dual=False):
         player["role"] = assignment[0]
         player["secondaryRole"] = assignment[1] if len(assignment) > 1 else None
         player["alive"] = True
+        player["witchKillUsed"] = False
+        player["witchReviveUsed"] = False
     game.update({"dualRoleMode": dual, "round": 1, "winner": None, "pendingNightVictimId": None})
     game["seerWasAssigned"] = any("seer" in assignment for assignment in assignments)
     game["specialWinners"] = []
+    game["specialActions"] = {}
+    game["lovers"] = []
     set_phase("night_wolves")
 
 
@@ -761,6 +923,10 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path == "/api/action":
                     player = self.require_player(query)
                     submit_action(player, body.get("targetId"))
+                    return self.send_json(200, {"ok": True})
+                if url.path == "/api/special-action":
+                    player = self.require_player(query)
+                    submit_special_action(player, body)
                     return self.send_json(200, {"ok": True})
                 if url.path == "/api/host/start":
                     self.require_host(query)

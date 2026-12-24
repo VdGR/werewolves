@@ -45,6 +45,26 @@
   line-height: 1.5;
 }
 
+.python-ui .python-special-action {
+  margin-top: 1rem;
+  border-color: rgba(190, 130, 210, 0.42);
+}
+
+.python-ui .python-special-title {
+  display: block;
+  font-size: 1.2rem;
+}
+
+.python-ui .python-special-status {
+  margin: 0.45rem 0 0.75rem;
+  color: var(--muted);
+}
+
+.python-ui .python-special-controls {
+  display: grid;
+  gap: 0.5rem;
+}
+
 .python-ui[data-phase="night_wolves"] #instruction {
   display: none;
 }
@@ -83,6 +103,10 @@
 .python-ui .python-support-badge.host {
   color: #ded8eb;
   background: rgba(96, 82, 120, 0.38);
+}
+
+.python-ui .python-role-unavailable {
+  opacity: 0.52;
 }
 
 .python-ui .roster-player > span:nth-child(3),
