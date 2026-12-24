@@ -520,7 +520,8 @@ STATIC_FILES = {
     "/": "player.html", "/host": "host.html", "/display": "display.html",
     "/styles.css": "styles.css", "/player.js": "player.js",
     "/python-player.js": "python-player.js",
-    "/python-host.js": "python-host.js", "/python-ui.css": "python-ui.css",
+    "/python-host.js": "python-host.js", "/python-display.js": "python-display.js",
+    "/python-ui.css": "python-ui.css",
     "/host.js": "host.js", "/display.js": "display.js",
 }
 
@@ -582,6 +583,11 @@ class Handler(BaseHTTPRequestHandler):
                     content = content.replace(
                         b'<script src="/host.js" defer></script>',
                         b'<link rel="stylesheet" href="/python-ui.css" />\n    <script src="/host.js" defer></script>\n    <script src="/python-host.js" defer></script>',
+                    )
+                elif url.path == "/display":
+                    content = content.replace(
+                        b'<script src="/display.js" defer></script>',
+                        b'<link rel="stylesheet" href="/python-ui.css" />\n    <script src="/display.js" defer></script>\n    <script src="/python-display.js" defer></script>',
                     )
                 content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
                 if content_type.startswith("text/") or content_type == "application/javascript":
