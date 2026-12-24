@@ -21,6 +21,31 @@ The terminal prints three kinds of links:
 
 Keep the terminal open for the duration of the game. On the laptop display, click **Geluid aanzetten** once; browsers require a user gesture before playing audio.
 
+## Run with Docker on a local LAN
+
+On a Linux laptop with Docker Engine and Docker Compose, build and start the game with:
+
+```bash
+docker compose up --build -d
+docker compose logs -f werewolves
+```
+
+The container uses host networking so it can discover the laptop's real Wi-Fi or Ethernet address and generate working phone links and QR codes. Open the laptop display at `http://localhost:3000/display`; the logs print the player and private host-controller URLs. Allow inbound TCP port `3000` through the laptop firewall if other devices cannot connect.
+
+To choose another port or keep a stable host key:
+
+```bash
+PORT=8080 HOST_KEY=MYSECRET docker compose up --build -d
+```
+
+Stop the game with:
+
+```bash
+docker compose down
+```
+
+Game state is kept in memory and is lost when the container is replaced or restarted. Host networking is used intentionally and is best supported by Docker Engine on Linux; Docker Desktop users must enable host networking first.
+
 During the lobby, the laptop display renders local SVG QR codes for both the player link and the private host controller. The host QR is hidden by default and automatically disappears 20 seconds after being revealed. QR generation does not use an internet service. Links intentionally use plain HTTP because local HTTPS without a trusted certificate causes certificate failures on phones; the game sends no traffic outside the LAN.
 
 Players reconnect automatically after ordinary Wi-Fi loss or a page refresh. Each player also receives a six-digit recovery code that can restore the same player session on another phone by entering the original name and code.

@@ -1,0 +1,18 @@
+services:
+  werewolves:
+    build:
+      context: .
+    image: lan-werewolves:local
+    network_mode: host
+    init: true
+    restart: unless-stopped
+    read_only: true
+    tmpfs:
+      - /tmp:size=64m,mode=1777
+    cap_drop:
+      - ALL
+    security_opt:
+      - no-new-privileges:true
+    environment:
+      PORT: "${PORT:-3000}"
+      HOST_KEY: "${HOST_KEY:-}"

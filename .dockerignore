@@ -1,0 +1,7 @@
+.git
+.gitignore
+.dockerignore
+node_modules
+models/blazeface
+npm-debug.log*
+.DS_Store
