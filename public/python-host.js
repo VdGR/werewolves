@@ -54,6 +54,10 @@ const pythonNarratorLog = document.createElement("div");
 pythonNarratorLog.className = "card python-narrator-log hidden";
 document.querySelector("#winner-card").before(pythonNarratorLog);
 
+const pythonNarratorGuide = document.createElement("section");
+pythonNarratorGuide.className = "card python-narrator-guide hidden";
+document.querySelector("#game-controls").before(pythonNarratorGuide);
+
 const pythonRematchButton = document.createElement("button");
 pythonRematchButton.type = "button";
 pythonRematchButton.className = "primary python-rematch-button";
@@ -107,6 +111,32 @@ render = function renderPythonHostState(state) {
     return row;
   });
   pythonActionList.replaceChildren(...actionRows);
+
+  const guide = state.narratorGuide;
+  pythonNarratorGuide.classList.toggle("hidden", !guide || state.phase === "lobby");
+  if (guide && state.phase !== "lobby") {
+    const eyebrow = document.createElement("p");
+    eyebrow.className = "eyebrow";
+    eyebrow.textContent = "Privé voor de verteller";
+    const guideTitle = document.createElement("h3");
+    guideTitle.textContent = guide.title;
+    const intro = document.createElement("p");
+    intro.className = "python-guide-intro";
+    intro.textContent = guide.intro;
+    const steps = document.createElement("ol");
+    steps.className = "python-guide-steps";
+    steps.replaceChildren(...(guide.steps || []).map((step) => {
+      const item = document.createElement("li");
+      item.className = `python-guide-step ${step.mode || "say"}`;
+      const heading = document.createElement("strong");
+      heading.textContent = step.title;
+      const explanation = document.createElement("span");
+      explanation.textContent = step.text;
+      item.append(heading, explanation);
+      return item;
+    }));
+    pythonNarratorGuide.replaceChildren(eyebrow, guideTitle, intro, steps);
+  }
 
   const narratorEntries = state.narratorLog || [];
   pythonNarratorLog.classList.toggle("hidden", !narratorEntries.length || state.phase === "night_wolves");

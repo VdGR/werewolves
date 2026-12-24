@@ -355,6 +355,32 @@ class PythonGameTests(unittest.TestCase):
         self.assertTrue(any("Heks" in entry and "Geneest Player 4" in entry for entry in server.game["narratorLog"]))
         self.assertIn("De Beschermengel blokkeerde de aanval op Player 4.", server.game["narratorLog"])
 
+    def test_controller_gets_private_ordered_narrator_instructions(self):
+        players = self.add_players(6)
+        roles = ("werewolf", "seer", "guardian_angel", "witch", "doctor", "cupid")
+        for player, role_id in zip(players, roles):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        server.game["round"] = 1
+        server.game["seerWasAssigned"] = True
+
+        guide = server.host_state()["narratorGuide"]
+        titles = [step["title"] for step in guide["steps"]]
+        self.assertLess(titles.index("Cupido"), titles.index("Heks"))
+        self.assertLess(titles.index("Weerwolven"), titles.index("Heks"))
+        self.assertEqual(next(step for step in guide["steps"] if step["title"] == "Beschermengel")["mode"], "automatic")
+        doctor = next(step for step in guide["steps"] if step["title"] == "Dokter")
+        self.assertEqual(doctor["mode"], "manual")
+        self.assertIn("Beschermt elke nacht", doctor["text"])
+        self.assertNotIn("narratorGuide", server.display_state())
+        self.assertNotIn("narratorGuide", server.player_state(players[0]))
+
+        players[1]["alive"] = False
+        players[4]["role"] = "apprentice_seer"
+        apprentice_guide = server.narrator_guide()
+        seer_step = next(step for step in apprentice_guide["steps"] if step["title"] == "Ziener")
+        self.assertIn(players[4]["name"], seer_step["text"])
+
     def test_witch_waits_for_wolves_then_can_save_once(self):
         players = self.add_players(4)
         for player, role_id in zip(players, ("werewolf", "seer", "witch", "villager")):

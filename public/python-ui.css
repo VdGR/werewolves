@@ -297,6 +297,62 @@
   color: var(--muted);
 }
 
+.python-ui .python-narrator-guide {
+  margin-bottom: 0.85rem;
+  border-color: rgba(126, 226, 163, 0.22);
+}
+
+.python-ui .python-narrator-guide h3 {
+  margin: 0.15rem 0 0.35rem;
+}
+
+.python-ui .python-guide-intro {
+  margin: 0;
+  color: var(--muted);
+}
+
+.python-ui .python-guide-steps {
+  display: grid;
+  gap: 0.5rem;
+  margin: 0.8rem 0 0;
+  padding: 0;
+  list-style: none;
+  counter-reset: narrator-step;
+}
+
+.python-ui .python-guide-step {
+  display: grid;
+  grid-template-columns: 2rem 1fr;
+  gap: 0.15rem 0.55rem;
+  padding: 0.6rem;
+  border-radius: 0.65rem;
+  background: rgba(255, 255, 255, 0.04);
+  counter-increment: narrator-step;
+}
+
+.python-ui .python-guide-step::before {
+  grid-row: 1 / 3;
+  content: counter(narrator-step);
+  display: grid;
+  width: 1.65rem;
+  height: 1.65rem;
+  place-items: center;
+  border-radius: 50%;
+  color: #0d1712;
+  background: #7ee2a3;
+  font-weight: 900;
+}
+
+.python-ui .python-guide-step.manual::before {
+  color: #241a08;
+  background: #e7c77a;
+}
+
+.python-ui .python-guide-step span {
+  color: var(--muted);
+  line-height: 1.4;
+}
+
 .python-ui .python-action-marker {
   font-weight: 900;
   text-align: center;

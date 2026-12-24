@@ -152,6 +152,18 @@ INCOMPATIBLE_PAIRS = {
     ]
 }
 
+NIGHT_GUIDE_ORDER = (
+    "cupid", "doppelganger", "thief", "guardian_angel", "doctor", "priest", "orphan",
+    "werewolf", "big_bad_wolf", "mystic_wolf", "sorcerer", "poisoner", "fallen_angel",
+    "witch", "seer", "aura_seer", "scryer", "insomniac", "old_crone", "spellcaster",
+    "necromancer", "arsonist",
+)
+DAY_GUIDE_ROLES = {
+    "day_discussion": ("omega_wolf", "old_crone", "spellcaster", "ghost"),
+    "day_vote": ("lawyer", "spellcaster", "sheriff"),
+    "day_result": ("scapegoat", "martyr", "hangman", "hunter", "murderer", "alpha_werewolf", "noble"),
+}
+
 
 def public_role(role):
     result = {key: role[key] for key in PUBLIC_ROLE_KEYS}
@@ -588,6 +600,94 @@ def require_all_actions():
         raise ValueError(f"Wacht nog op {missing} {label} voordat je verdergaat.")
 
 
+def narrator_guide():
+    """Private phase instructions for a controller who does not know every role."""
+    phase = game["phase"]
+    if phase == "lobby":
+        return {
+            "title": "Voor het spel",
+            "intro": "Laat iedereen via de spelerlink verbinden. Kies daarna exact één hoofdrol per speler.",
+            "steps": [],
+        }
+    if phase == "ended":
+        return {
+            "title": "Einde van het spel",
+            "intro": "Lees de winnaar voor. Alle rollen zijn nu zichtbaar; je kunt dezelfde spelers verbonden houden voor een nieuw spel.",
+            "steps": [],
+        }
+
+    if phase == "night_wolves":
+        steps = [{
+            "title": "Iedereen gaat slapen",
+            "text": "Zeg: ‘Iedereen sluit de ogen en kijkt alleen op de eigen gsm.’ Automatische rollen handelen tegelijk en hoeven niet hardop één voor één wakker gemaakt te worden.",
+            "mode": "say",
+        }]
+        assigned = {
+            role["id"]: [player["name"] for player in alive_players() if has_role(player, role["id"])]
+            for role in ROLES
+        }
+        for role_id in NIGHT_GUIDE_ORDER:
+            names = (
+                [player["name"] for player in alive_players() if has_property(player, "packVoter")]
+                if role_id == "werewolf"
+                else [player["name"] for player in alive_players() if is_active_seer(player)]
+                if role_id == "seer"
+                else assigned.get(role_id) or []
+            )
+            if not names:
+                continue
+            role = ROLE_MAP[role_id]
+            if role_id == "cupid" and game["round"] != 1:
+                continue
+            if role_id == "thief" and not any(player["id"] in game["thiefActors"] for player in alive_players()):
+                continue
+            if role_id == "witch" and not any(witch_needs_action(player) for player in alive_players()):
+                continue
+            automatic = role_id in FULLY_AUTOMATED_ROLES
+            description = DUTCH_ROLES[role_id][1]
+            if role_id == "witch":
+                description += " De gsm wacht automatisch tot de gezamenlijke wolvenkeuze bekend is."
+            if automatic:
+                instruction = f"Controleer alleen de actielijst; {', '.join(names)} handelt via de eigen gsm. {description}"
+            else:
+                instruction = f"Maak {', '.join(names)} stil wakker en verwerk deze kracht handmatig: {description}"
+            steps.append({
+                "title": "Weerwolven" if role_id == "werewolf" else DUTCH_ROLES[role_id][0],
+                "text": instruction,
+                "mode": "automatic" if automatic else "manual",
+            })
+        steps.append({
+            "title": "Nacht afronden",
+            "text": "Wacht tot iedere automatische actie een groen vinkje heeft en alle handmatige krachten zijn verwerkt. Klik daarna pas op ‘Rond de nacht af’.",
+            "mode": "say",
+        })
+        return {
+            "title": "Vertellersvolgorde voor deze nacht",
+            "intro": "Deze lijst bevat alleen rollen die momenteel levend in dit spel zitten en zet afhankelijke acties, zoals de Heks na de wolven, in de juiste volgorde.",
+            "steps": steps,
+        }
+
+    phase_text = {
+        "dawn": ("Het dorp wordt wakker", "Lees de nachtuitkomst voor. Gebruik de vertellersamenvatting hieronder om te controleren wat er precies gebeurde."),
+        "day_discussion": ("Bespreking begeleiden", "Laat het dorp overleggen. Geef geen geheime rol- of doelinformatie prijs."),
+        "day_vote": ("Stemming begeleiden", "Laat iedere levende speler op de eigen gsm stemmen. De Sheriff-stem wordt automatisch dubbel geteld."),
+        "day_result": ("Stemresultaat verwerken", "Lees de uitslag voor en verwerk eventuele handmatige reactie- of doodskrachten voordat de volgende nacht begint."),
+    }
+    title, intro = phase_text.get(phase, (PHASE_LABELS[phase], "Volg de fase op het scherm."))
+    steps = []
+    for role_id in DAY_GUIDE_ROLES.get(phase, ()):
+        names = [player["name"] for player in alive_players() if has_role(player, role_id)]
+        if not names:
+            continue
+        automatic = role_id in FULLY_AUTOMATED_ROLES
+        steps.append({
+            "title": DUTCH_ROLES[role_id][0],
+            "text": f"{', '.join(names)}: {DUTCH_ROLES[role_id][1]}",
+            "mode": "automatic" if automatic else "manual",
+        })
+    return {"title": title, "intro": intro, "steps": steps}
+
+
 def host_state():
     return {
         "revision": game["revision"], "phase": game["phase"],
@@ -599,6 +699,7 @@ def host_state():
         } for player in game["players"]],
         "actionProgress": action_progress(), "actionStatus": action_status(), "event": game["lastEvent"],
         "narratorLog": game["narratorLog"],
+        "narratorGuide": narrator_guide(),
         "winner": game["winner"], "specialWinners": game["specialWinners"],
         "dualRoleMode": game["dualRoleMode"],
     }
