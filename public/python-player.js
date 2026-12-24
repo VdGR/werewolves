@@ -52,6 +52,7 @@ function renderPythonSpecialAction(action) {
     witch: "Kracht van de Heks",
     cupid: "Kracht van Cupido",
     thief: "Kracht van de Dief",
+    doppelganger: "Kracht van de Dubbelganger",
     guardian: "Kracht van de Beschermengel",
     doctor: "Kracht van de Dokter",
     necromancer: "Kracht van de Dodenbezweerder",
@@ -135,6 +136,17 @@ function renderPythonSpecialAction(action) {
       steal.textContent = target.name;
       steal.addEventListener("click", () => pythonSubmitSpecial({ targetId: target.id }));
       controls.append(steal);
+    }
+  } else if (action.kind === "doppelganger") {
+    title.textContent = "Wiens hoofdrol kopieer je?";
+    status.textContent = "De andere speler behoudt de rol. Jij krijgt dezelfde hoofdrol na deze nacht.";
+    for (const target of action.targets) {
+      const copy = document.createElement("button");
+      copy.type = "button";
+      copy.className = "target-button";
+      copy.textContent = target.name;
+      copy.addEventListener("click", () => pythonSubmitSpecial({ targetId: target.id }));
+      controls.append(copy);
     }
   } else if (action.kind === "guardian" || action.kind === "doctor") {
     title.textContent = "Wie bescherm je deze nacht?";

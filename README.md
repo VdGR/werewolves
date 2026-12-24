@@ -82,6 +82,8 @@ The Sheriff is also fully processed as a public additional role. Every player se
 
 The Doctor and Necromancer are fully processed as well. The Doctor blocks one pack attack per night and may successfully save themself once per game. The Necromancer may revive one player from the latest death event once per game, or pass and keep the power. Roles that are not fully implemented are documented in `ROLE_STATUS.md`, but are deliberately hidden from game setup and rejected by the server if submitted manually.
 
+The Doppelganger chooses another player on the first night and copies that player's main role without changing the target's card. The copied role becomes active after the night resolves. If a Thief is also present, copying resolves before the Thief swaps cards.
+
 All 49 role names and card explanations are shown in Dutch by the Python server. The original English name is retained internally only for compatibility and diagnostics.
 
 See [ROLE_STATUS.md](ROLE_STATUS.md) for the complete table of implemented, partially implemented, and host-guided roles and their abilities.

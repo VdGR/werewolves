@@ -132,7 +132,7 @@ PUBLIC_ROLE_KEYS = ("id", "name", "team", "abilityType", "description", "automat
 FULLY_AUTOMATED_ROLES = {
     "villager", "seer", "apprentice_seer", "fool", "tanner", "mason",
     "hierophant", "mortician", "lycan", "werewolf", "minion", "witch", "cupid", "sheriff", "thief",
-    "guardian_angel", "doctor", "necromancer",
+    "guardian_angel", "doctor", "necromancer", "doppelganger",
 }
 PARTIALLY_AUTOMATED_ROLES = {
     "alpha_werewolf", "big_bad_wolf", "mystic_wolf", "omega_wolf",
@@ -205,7 +205,7 @@ def new_game():
         "phase": "lobby", "round": 0, "players": [], "actions": {},
         "pendingNightVictimId": None, "lastEvent": None, "winner": None,
         "dualRoleMode": False, "revision": 0, "seerWasAssigned": False,
-        "specialWinners": [], "specialActions": {}, "lovers": [], "thiefActors": [],
+        "specialWinners": [], "specialActions": {}, "lovers": [], "thiefActors": [], "doppelgangerActors": [],
         "narratorLog": [], "recentlyDeadIds": [],
     }
 
@@ -291,6 +291,10 @@ def thief_needs_action(player):
     return player["alive"] and game["round"] == 1 and player["id"] in game["thiefActors"]
 
 
+def doppelganger_needs_action(player):
+    return player["alive"] and game["round"] == 1 and player["id"] in game["doppelgangerActors"]
+
+
 def guardian_needs_action(player):
     return player["alive"] and has_role(player, "guardian_angel")
 
@@ -334,6 +338,14 @@ def special_action_state(player):
         return {
             "kind": "cupid", "submitted": bool(submitted), "selection": submitted,
             "targets": [{"id": target["id"], "name": target["name"]} for target in alive_players()],
+        }
+    if doppelganger_needs_action(player):
+        return {
+            "kind": "doppelganger", "submitted": bool(submitted), "selection": submitted,
+            "targets": [
+                {"id": target["id"], "name": target["name"]}
+                for target in alive_players() if target is not player and not has_role(target, "doppelganger")
+            ],
         }
     if thief_needs_action(player):
         return {
@@ -405,6 +417,8 @@ def player_instruction(player):
             return "Bekijk in stilte één speler. Alle nachtrollen handelen nu tegelijk."
         if thief_needs_action(player):
             return "Kies één speler. Na deze nacht wisselen jullie van hoofdrolkaart."
+        if doppelganger_needs_action(player):
+            return "Kies één andere speler. Na deze nacht kopieer je diens hoofdrol zonder diens kaart te veranderen."
         if guardian_needs_action(player):
             return "Kies één levende speler om deze nacht te beschermen. Je mag ook jezelf kiezen."
         if doctor_needs_action(player):
@@ -496,7 +510,7 @@ def action_progress():
     if phase == "night_wolves":
         special_players = [
             player for player in alive_players()
-            if witch_needs_action(player) or cupid_needs_action(player) or thief_needs_action(player) or
+            if witch_needs_action(player) or cupid_needs_action(player) or thief_needs_action(player) or doppelganger_needs_action(player) or
             guardian_needs_action(player) or doctor_needs_action(player) or necromancer_needs_action(player)
         ]
         submitted += sum(player["id"] in game["specialActions"] for player in special_players)
@@ -543,6 +557,11 @@ def action_status():
             "detail": special_action_detail(player),
         } for player in alive_players() if thief_needs_action(player))
         statuses.extend({
+            "playerId": player["id"], "name": player["name"], "ability": "Rol kopiëren",
+            "submitted": player["id"] in game["specialActions"],
+            "detail": special_action_detail(player),
+        } for player in alive_players() if doppelganger_needs_action(player))
+        statuses.extend({
             "playerId": player["id"], "name": player["name"], "ability": "Bescherming",
             "submitted": player["id"] in game["specialActions"],
             "detail": special_action_detail(player),
@@ -584,6 +603,9 @@ def special_action_detail(player):
     target = player_by_id(action.get("targetId"))
     if not target:
         return None
+    if action["kind"] == "doppelganger":
+        copied_role = DUTCH_ROLES[target["role"]][0]
+        return f"Kopieert {target['name']}: {copied_role}"
     verbs = {
         "thief": "Steelt de rolkaart van",
         "guardian": "Beschermt",
@@ -637,6 +659,11 @@ def submit_special_action(player, payload):
             raise ValueError("Kies twee levende spelers als geliefden.")
         game["lovers"] = list(target_ids)
         game["specialActions"][player["id"]] = {"kind": "cupid", "targetIds": list(target_ids)}
+    elif doppelganger_needs_action(player):
+        target = player_by_id(payload.get("targetId"))
+        if not target or not target["alive"] or target is player or has_role(target, "doppelganger"):
+            raise ValueError("Kies één andere levende speler die geen Dubbelganger is.")
+        game["specialActions"][player["id"]] = {"kind": "doppelganger", "targetId": target["id"]}
     elif thief_needs_action(player):
         target = player_by_id(payload.get("targetId"))
         if not target or not target["alive"] or target is player:
@@ -721,6 +748,10 @@ def narrator_guide():
             if role_id == "cupid" and game["round"] != 1:
                 continue
             if role_id == "thief" and not any(player["id"] in game["thiefActors"] for player in alive_players()):
+                continue
+            if role_id == "doppelganger" and not any(
+                player["id"] in game["doppelgangerActors"] for player in alive_players()
+            ):
                 continue
             if role_id == "witch" and not any(witch_needs_action(player) for player in alive_players()):
                 continue
@@ -902,7 +933,7 @@ def advance_game():
         protected_ids = guardian_protected_ids | doctor_protected_ids
         for player_id, action in game["specialActions"].items():
             actor = player_by_id(player_id)
-            if actor and action.get("kind") in ("guardian", "doctor", "necromancer", "cupid", "thief"):
+            if actor and action.get("kind") in ("guardian", "doctor", "necromancer", "cupid", "thief", "doppelganger"):
                 narrator_log.append(f"{actor['name']}: {special_action_detail(actor)}.")
         for player_id, action in list(game["specialActions"].items()):
             witch = player_by_id(player_id)
@@ -951,6 +982,16 @@ def advance_game():
         elif wolf_victim and saved:
             narrator_log.append(f"De Heks redde {wolf_victim['name']} van de wolvenaanval.")
         eliminated = eliminate_with_lovers(night_deaths)
+        for player_id, action in list(game["specialActions"].items()):
+            doppelganger = player_by_id(player_id)
+            target = player_by_id(action.get("targetId"))
+            if not doppelganger or not target or action.get("kind") != "doppelganger":
+                continue
+            copied_role = target["role"]
+            if doppelganger["role"] == "doppelganger":
+                doppelganger["role"] = copied_role
+            elif doppelganger["secondaryRole"] == "doppelganger":
+                doppelganger["secondaryRole"] = copied_role
         for player_id, action in list(game["specialActions"].items()):
             thief = player_by_id(player_id)
             target = player_by_id(action.get("targetId"))
@@ -1120,6 +1161,9 @@ def start_game(werewolf_count=None, role_counts=None, dual=False):
     game["recentlyDeadIds"] = []
     game["thiefActors"] = [
         player["id"] for player, assignment in zip(game["players"], assignments) if "thief" in assignment
+    ]
+    game["doppelgangerActors"] = [
+        player["id"] for player, assignment in zip(game["players"], assignments) if "doppelganger" in assignment
     ]
     set_phase("night_wolves")
 

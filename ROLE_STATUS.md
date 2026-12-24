@@ -24,6 +24,7 @@ Dit document gebruikt `roles.js` als regelspecificatie. **Volledig** betekent da
 | Beschermengel | Kiest iedere nacht één levende speler, eventueel zichzelf; een wolvenaanval op die speler mislukt. De verteller ziet keuze en resultaat. |
 | Dokter | Beschermt iedere nacht één levende speler tegen de wolvenaanval; zichzelf succesvol redden kan eenmaal per spel. |
 | Dodenbezweerder | Kan eenmaal per spel één speler uit de meest recente sterfgebeurtenis terugbrengen en mag de kracht voor een latere nacht bewaren. |
+| Dubbelganger | Kiest in de eerste nacht één andere speler en kopieert diens hoofdrol; de gekozen speler behoudt de eigen rolkaart. |
 
 ## Deels geïmplementeerd
 
@@ -60,7 +61,6 @@ Dit document gebruikt `roles.js` als regelspecificatie. **Volledig** betekent da
 | Gifmenger | Vergiftigt om de twee nachten; onbehandeld gif doodt twee nachten later. |
 | Gevallen engel | Voert iedere nacht een afzonderlijke, niet te blokkeren aanval uit. |
 | Moordenaar | Kiest na eigen verbanning één andere speler die ook sterft. |
-| Dubbelganger | Kopieert de rol van een andere speler zonder de kaarten te wisselen. |
 | Brandstichter | Merkt spelers en kan de gemarkeerde spelers later in brand steken. |
 | Weeskind | Koppelt zich iedere nacht aan iemand en deelt diens dood of genezing. |
 | Schurk | Kiest twee doelwitten en heeft een persoonlijke overlevings- en winstvoorwaarde. |
@@ -74,5 +74,5 @@ De regressietests controleren onder meer:
 - dat iedere rol een expliciete implementatiestatus heeft;
 - dat alle combinaties voor dubbele rollen symmetrisch worden beoordeeld;
 - dat roedelacties, doelvalidatie, winsttelling en eindonthulling geen geheime informatie lekken;
-- dat Heks, Cupido, Sheriff, Dief, Beschermengel, Dokter en Dodenbezweerder hun volledige serverflow doorlopen;
+- dat Heks, Cupido, Sheriff, Dief, Beschermengel, Dokter, Dodenbezweerder en Dubbelganger hun volledige serverflow doorlopen;
 - dat niet-volledig geïmplementeerde rollen niet gekozen of automatisch uitgedeeld kunnen worden.

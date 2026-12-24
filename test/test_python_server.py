@@ -280,6 +280,7 @@ class PythonGameTests(unittest.TestCase):
         self.assertEqual(selectable_ids, server.FULLY_AUTOMATED_ROLES)
         self.assertIn("doctor", selectable_ids)
         self.assertIn("necromancer", selectable_ids)
+        self.assertIn("doppelganger", selectable_ids)
         self.assertNotIn("hunter", selectable_ids)
         self.add_players(4)
         with self.assertRaisesRegex(ValueError, "niet volledig geïmplementeerde rollen"):
@@ -316,6 +317,53 @@ class PythonGameTests(unittest.TestCase):
         self.assertEqual(players[1]["role"], "thief")
         self.assertEqual(server.player_state(players[2])["self"]["roleInfo"][0]["name"], "Ziener")
         self.assertEqual(server.player_state(players[1])["self"]["roleInfo"][0]["name"], "Dief")
+
+    def test_doppelganger_copies_main_role_without_changing_target(self):
+        players = self.add_players(5)
+        roles = ("werewolf", "seer", "doppelganger", "villager", "villager")
+        for player, role_id in zip(players, roles):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        server.game["round"] = 1
+        server.game["seerWasAssigned"] = True
+        server.game["doppelgangerActors"] = [players[2]["id"]]
+        state = server.special_action_state(players[2])
+        self.assertEqual(state["kind"], "doppelganger")
+        self.assertNotIn(players[2]["id"], {target["id"] for target in state["targets"]})
+        server.submit_special_action(players[2], {"targetId": players[1]["id"]})
+        server.submit_action(players[0], players[4]["id"])
+        server.submit_action(players[1], players[0]["id"])
+        self.assertEqual(server.action_progress(), {"submitted": 3, "total": 3})
+        copy_status = next(status for status in server.action_status() if status["playerId"] == players[2]["id"])
+        self.assertEqual(copy_status["detail"], "Kopieert Player 1: Ziener")
+
+        server.advance_game()
+
+        self.assertEqual(players[2]["role"], "seer")
+        self.assertEqual(players[1]["role"], "seer")
+        self.assertIsNone(server.special_action_state(players[2]))
+        self.assertTrue(any("Kopieert Player 1: Ziener" in entry for entry in server.game["narratorLog"]))
+
+    def test_doppelganger_resolves_before_thief_swap(self):
+        players = self.add_players(5)
+        roles = ("werewolf", "seer", "doppelganger", "thief", "villager")
+        for player, role_id in zip(players, roles):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        server.game["round"] = 1
+        server.game["seerWasAssigned"] = True
+        server.game["doppelgangerActors"] = [players[2]["id"]]
+        server.game["thiefActors"] = [players[3]["id"]]
+        server.submit_special_action(players[2], {"targetId": players[1]["id"]})
+        server.submit_special_action(players[3], {"targetId": players[2]["id"]})
+        server.submit_action(players[0], players[4]["id"])
+        server.submit_action(players[1], players[0]["id"])
+
+        server.advance_game()
+
+        self.assertEqual(players[1]["role"], "seer")
+        self.assertEqual(players[2]["role"], "thief")
+        self.assertEqual(players[3]["role"], "seer")
 
     def test_guardian_angel_blocks_werewolf_attack(self):
         players = self.add_players(4)
