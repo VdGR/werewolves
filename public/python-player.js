@@ -53,6 +53,8 @@ function renderPythonSpecialAction(action) {
     cupid: "Kracht van Cupido",
     thief: "Kracht van de Dief",
     guardian: "Kracht van de Beschermengel",
+    doctor: "Kracht van de Dokter",
+    necromancer: "Kracht van de Dodenbezweerder",
   }[action.kind] || "Speciale kracht";
   const title = document.createElement("strong");
   title.className = "python-special-title";
@@ -134,9 +136,11 @@ function renderPythonSpecialAction(action) {
       steal.addEventListener("click", () => pythonSubmitSpecial({ targetId: target.id }));
       controls.append(steal);
     }
-  } else {
+  } else if (action.kind === "guardian" || action.kind === "doctor") {
     title.textContent = "Wie bescherm je deze nacht?";
-    status.textContent = "Een aanval van de weerwolven op deze speler mislukt.";
+    status.textContent = action.kind === "doctor" && action.selfSaveUsed
+      ? "Een wolvenaanval op je doelwit mislukt. Je kunt jezelf niet opnieuw kiezen."
+      : "Een aanval van de weerwolven op deze speler mislukt.";
     for (const target of action.targets) {
       const protect = document.createElement("button");
       protect.type = "button";
@@ -145,6 +149,23 @@ function renderPythonSpecialAction(action) {
       protect.addEventListener("click", () => pythonSubmitSpecial({ targetId: target.id }));
       controls.append(protect);
     }
+  } else if (action.kind === "necromancer") {
+    title.textContent = "Wil je iemand terugbrengen?";
+    status.textContent = "Je kunt deze kracht maar één keer in het hele spel gebruiken.";
+    for (const target of action.targets) {
+      const revive = document.createElement("button");
+      revive.type = "button";
+      revive.className = "primary";
+      revive.textContent = `Breng ${target.name} terug`;
+      revive.addEventListener("click", () => pythonSubmitSpecial({ choice: "revive", targetId: target.id }));
+      controls.append(revive);
+    }
+    const pass = document.createElement("button");
+    pass.type = "button";
+    pass.className = "ghost";
+    pass.textContent = "Bewaar mijn kracht";
+    pass.addEventListener("click", () => pythonSubmitSpecial({ choice: "pass" }));
+    controls.append(pass);
   }
   pythonSpecialCard.replaceChildren(eyebrow, title, status, controls);
 }

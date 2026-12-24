@@ -22,6 +22,8 @@ Dit document gebruikt `roles.js` als regelspecificatie. **Volledig** betekent da
 | Sheriff | Is publiek zichtbaar en de stem van de Sheriff telt overdag dubbel. |
 | Dief | Wisselt in de eerste nacht de hoofdrolkaart met één gekozen speler; beide gsm's tonen daarna hun nieuwe rol. |
 | Beschermengel | Kiest iedere nacht één levende speler, eventueel zichzelf; een wolvenaanval op die speler mislukt. De verteller ziet keuze en resultaat. |
+| Dokter | Beschermt iedere nacht één levende speler tegen de wolvenaanval; zichzelf succesvol redden kan eenmaal per spel. |
+| Dodenbezweerder | Kan eenmaal per spel één speler uit de meest recente sterfgebeurtenis terugbrengen en mag de kracht voor een latere nacht bewaren. |
 
 ## Deels geïmplementeerd
 
@@ -40,7 +42,6 @@ Dit document gebruikt `roles.js` als regelspecificatie. **Volledig** betekent da
 | Rol | Kracht die nog automatisch moet worden geïmplementeerd |
 |---|---|
 | Jager | Kiest bij zijn dood één andere speler die ook sterft. |
-| Dokter | Beschermt iedere nacht één speler; mag zichzelf eenmaal succesvol beschermen. |
 | Oude man | Sterft nadat genezing te vaak een overlijden heeft voorkomen. |
 | Zieke | Kiest na een nachtelijke aanval één aanvaller die sterft. |
 | Advocaat | Beschermt iemand tegen verbanning en mag niet tweemaal na elkaar hetzelfde doel kiezen. |
@@ -49,7 +50,6 @@ Dit document gebruikt `roles.js` als regelspecificatie. **Volledig** betekent da
 | Beul | Start een nieuwe stemming wanneer iemand van Team Weerwolf wordt verbannen. |
 | Martelaar | Kan zichzelf opofferen voor de speler die overdag verbannen zou worden. |
 | Priester | Geeft een blijvend schild dat de volgende weerwolfaanval blokkeert. |
-| Dodenbezweerder | Brengt eenmaal per spel een recent overleden speler terug. |
 | Oude vrouw | Maakt iemand de volgende dag stil en herhaalt niet direct hetzelfde doel. |
 | Tovenaar | Kan eenmaal iemand stil maken en eenmaal iemand verhinderen te stemmen. |
 | Slapeloze | Kan eenmaal wandelen en ontdekt de dichtstbijzijnde weerwolf. |
@@ -74,4 +74,5 @@ De regressietests controleren onder meer:
 - dat iedere rol een expliciete implementatiestatus heeft;
 - dat alle combinaties voor dubbele rollen symmetrisch worden beoordeeld;
 - dat roedelacties, doelvalidatie, winsttelling en eindonthulling geen geheime informatie lekken;
-- dat Heks, Cupido, Sheriff, Dief en Beschermengel hun volledige serverflow doorlopen.
+- dat Heks, Cupido, Sheriff, Dief, Beschermengel, Dokter en Dodenbezweerder hun volledige serverflow doorlopen;
+- dat niet-volledig geïmplementeerde rollen niet gekozen of automatisch uitgedeeld kunnen worden.

@@ -132,7 +132,7 @@ PUBLIC_ROLE_KEYS = ("id", "name", "team", "abilityType", "description", "automat
 FULLY_AUTOMATED_ROLES = {
     "villager", "seer", "apprentice_seer", "fool", "tanner", "mason",
     "hierophant", "mortician", "lycan", "werewolf", "minion", "witch", "cupid", "sheriff", "thief",
-    "guardian_angel",
+    "guardian_angel", "doctor", "necromancer",
 }
 PARTIALLY_AUTOMATED_ROLES = {
     "alpha_werewolf", "big_bad_wolf", "mystic_wolf", "omega_wolf",
@@ -140,7 +140,8 @@ PARTIALLY_AUTOMATED_ROLES = {
 }
 INCOMPATIBLE_GROUPS = [
     {"seer", "aura_seer", "hierophant", "insomniac", "mortician", "scryer", "mystic_wolf"},
-    {"doctor", "priest", "guardian_angel", "witch"},
+    {"doctor", "priest", "guardian_angel", "witch", "necromancer"},
+    {"witch", "cupid", "thief", "guardian_angel", "doctor", "necromancer"},
     {"hunter", "murderer", "alpha_werewolf", "diseased"},
     {"big_bad_wolf", "fallen_angel", "poisoner", "witch"},
     {"cupid", "orphan"},
@@ -180,6 +181,11 @@ def public_role(role):
     return result
 
 
+def selectable_roles():
+    """Only expose roles whose complete rules are enforced by the Python game."""
+    return [role for role in ROLES if role["id"] in FULLY_AUTOMATED_ROLES]
+
+
 def roles_compatible(first_id, second_id):
     if first_id == second_id or first_id not in ROLE_MAP or second_id not in ROLE_MAP:
         return False
@@ -200,7 +206,7 @@ def new_game():
         "pendingNightVictimId": None, "lastEvent": None, "winner": None,
         "dualRoleMode": False, "revision": 0, "seerWasAssigned": False,
         "specialWinners": [], "specialActions": {}, "lovers": [], "thiefActors": [],
-        "narratorLog": [],
+        "narratorLog": [], "recentlyDeadIds": [],
     }
 
 
@@ -289,6 +295,24 @@ def guardian_needs_action(player):
     return player["alive"] and has_role(player, "guardian_angel")
 
 
+def doctor_needs_action(player):
+    return player["alive"] and has_role(player, "doctor")
+
+
+def necromancer_targets():
+    return [
+        player for player_id in game["recentlyDeadIds"]
+        if (player := player_by_id(player_id)) and not player["alive"]
+    ]
+
+
+def necromancer_needs_action(player):
+    return (
+        player["alive"] and has_role(player, "necromancer") and
+        not player.get("necromancerReviveUsed", False) and bool(necromancer_targets())
+    )
+
+
 def special_action_state(player):
     if game["phase"] != "night_wolves" or not player["alive"]:
         return None
@@ -323,6 +347,21 @@ def special_action_state(player):
         return {
             "kind": "guardian", "submitted": bool(submitted), "selection": submitted,
             "targets": [{"id": target["id"], "name": target["name"]} for target in alive_players()],
+        }
+    if doctor_needs_action(player):
+        return {
+            "kind": "doctor", "submitted": bool(submitted), "selection": submitted,
+            "selfSaveUsed": player.get("doctorSelfSaveUsed", False),
+            "targets": [
+                {"id": target["id"], "name": target["name"]}
+                for target in alive_players()
+                if target is not player or not player.get("doctorSelfSaveUsed", False)
+            ],
+        }
+    if necromancer_needs_action(player):
+        return {
+            "kind": "necromancer", "submitted": bool(submitted), "selection": submitted,
+            "targets": [{"id": target["id"], "name": target["name"]} for target in necromancer_targets()],
         }
     return None
 
@@ -368,7 +407,14 @@ def player_instruction(player):
             return "Kies één speler. Na deze nacht wisselen jullie van hoofdrolkaart."
         if guardian_needs_action(player):
             return "Kies één levende speler om deze nacht te beschermen. Je mag ook jezelf kiezen."
-        guided_roles = [DUTCH_ROLES[role["id"]][0] for role in player_roles(player) if role["abilityType"] == "active"]
+        if doctor_needs_action(player):
+            return "Dokter: kies één levende speler om tegen de wolvenaanval te beschermen. Jezelf succesvol redden kan eenmaal per spel."
+        if necromancer_needs_action(player):
+            return "Breng eventueel één van de meest recent overleden spelers terug, of bewaar je eenmalige kracht."
+        guided_roles = [
+            DUTCH_ROLES[role["id"]][0] for role in player_roles(player)
+            if role["abilityType"] == "active" and role["id"] not in FULLY_AUTOMATED_ROLES
+        ]
         if guided_roles:
             return f'Lees de kracht van {" + ".join(guided_roles)} hieronder en volg de instructie van de spelleider.'
         return "Sluit je ogen en wacht rustig af terwijl de nachtrollen tegelijk handelen."
@@ -450,7 +496,8 @@ def action_progress():
     if phase == "night_wolves":
         special_players = [
             player for player in alive_players()
-            if witch_needs_action(player) or cupid_needs_action(player) or thief_needs_action(player) or guardian_needs_action(player)
+            if witch_needs_action(player) or cupid_needs_action(player) or thief_needs_action(player) or
+            guardian_needs_action(player) or doctor_needs_action(player) or necromancer_needs_action(player)
         ]
         submitted += sum(player["id"] in game["specialActions"] for player in special_players)
         total += len(special_players)
@@ -500,6 +547,16 @@ def action_status():
             "submitted": player["id"] in game["specialActions"],
             "detail": special_action_detail(player),
         } for player in alive_players() if guardian_needs_action(player))
+        statuses.extend({
+            "playerId": player["id"], "name": player["name"], "ability": "Doktersbescherming",
+            "submitted": player["id"] in game["specialActions"],
+            "detail": special_action_detail(player),
+        } for player in alive_players() if doctor_needs_action(player))
+        statuses.extend({
+            "playerId": player["id"], "name": player["name"], "ability": "Wederopstanding",
+            "submitted": player["id"] in game["specialActions"],
+            "detail": special_action_detail(player),
+        } for player in alive_players() if necromancer_needs_action(player))
         return statuses
     if phase == "day_vote":
         return [{
@@ -522,14 +579,18 @@ def special_action_detail(player):
     if action["kind"] == "cupid":
         names = [player_by_id(target_id)["name"] for target_id in action["targetIds"] if player_by_id(target_id)]
         return f"Koppelt {' en '.join(names)}"
+    if action["kind"] == "necromancer" and action["choice"] == "pass":
+        return "Bewaart de wederopstanding"
     target = player_by_id(action.get("targetId"))
     if not target:
         return None
-    return (
-        f"Steelt de rolkaart van {target['name']}"
-        if action["kind"] == "thief"
-        else f"Beschermt {target['name']}"
-    )
+    verbs = {
+        "thief": "Steelt de rolkaart van",
+        "guardian": "Beschermt",
+        "doctor": "Beschermt",
+        "necromancer": "Brengt terug:",
+    }
+    return f"{verbs[action['kind']]} {target['name']}"
 
 
 def submit_action(player, target_id):
@@ -586,6 +647,26 @@ def submit_special_action(player, payload):
         if not target or not target["alive"]:
             raise ValueError("Kies één levende speler om te beschermen.")
         game["specialActions"][player["id"]] = {"kind": "guardian", "targetId": target["id"]}
+    elif doctor_needs_action(player):
+        target = player_by_id(payload.get("targetId"))
+        if not target or not target["alive"]:
+            raise ValueError("Kies één levende speler om te beschermen.")
+        if target is player and player.get("doctorSelfSaveUsed", False):
+            raise ValueError("Je hebt jezelf al eenmaal succesvol beschermd.")
+        game["specialActions"][player["id"]] = {"kind": "doctor", "targetId": target["id"]}
+    elif necromancer_needs_action(player):
+        choice = str(payload.get("choice") or "")
+        if choice == "pass":
+            game["specialActions"][player["id"]] = {"kind": "necromancer", "choice": "pass"}
+        elif choice == "revive":
+            target = player_by_id(payload.get("targetId"))
+            if target not in necromancer_targets():
+                raise ValueError("Kies een speler uit de meest recente sterfgebeurtenis.")
+            game["specialActions"][player["id"]] = {
+                "kind": "necromancer", "choice": "revive", "targetId": target["id"],
+            }
+        else:
+            raise ValueError("Kies een overleden speler of bewaar je kracht.")
     else:
         raise ValueError("Je hebt nu geen speciale actie.")
     broadcast()
@@ -642,6 +723,8 @@ def narrator_guide():
             if role_id == "thief" and not any(player["id"] in game["thiefActors"] for player in alive_players()):
                 continue
             if role_id == "witch" and not any(witch_needs_action(player) for player in alive_players()):
+                continue
+            if role_id == "necromancer" and not any(necromancer_needs_action(player) for player in alive_players()):
                 continue
             automatic = role_id in FULLY_AUTOMATED_ROLES
             description = DUTCH_ROLES[role_id][1]
@@ -779,6 +862,8 @@ def eliminate_with_lovers(initial_players):
             partner = player_by_id(partner_id)
             if partner and partner["alive"]:
                 pending.append(partner)
+    if eliminated:
+        game["recentlyDeadIds"] = [player["id"] for player in eliminated]
     return eliminated
 
 
@@ -806,13 +891,18 @@ def advance_game():
                         f"{player['name']} (Ziener) bekeek {target['name']}: "
                         f"{'slecht' if appears_evil else 'goed'}."
                     )
-        protected_ids = {
+        guardian_protected_ids = {
             action.get("targetId") for action in game["specialActions"].values()
             if action.get("kind") == "guardian"
         }
+        doctor_protected_ids = {
+            action.get("targetId") for action in game["specialActions"].values()
+            if action.get("kind") == "doctor"
+        }
+        protected_ids = guardian_protected_ids | doctor_protected_ids
         for player_id, action in game["specialActions"].items():
             actor = player_by_id(player_id)
-            if actor and action.get("kind") in ("guardian", "cupid", "thief"):
+            if actor and action.get("kind") in ("guardian", "doctor", "necromancer", "cupid", "thief"):
                 narrator_log.append(f"{actor['name']}: {special_action_detail(actor)}.")
         for player_id, action in list(game["specialActions"].items()):
             witch = player_by_id(player_id)
@@ -827,10 +917,37 @@ def advance_game():
                 if target and target["alive"]:
                     night_deaths.append(target)
                 witch["witchKillUsed"] = True
+        revived = []
+        for player_id, action in list(game["specialActions"].items()):
+            necromancer = player_by_id(player_id)
+            if not necromancer or action.get("kind") != "necromancer" or action.get("choice") != "revive":
+                continue
+            target = player_by_id(action.get("targetId"))
+            if target and not target["alive"] and target["id"] in game["recentlyDeadIds"]:
+                target["alive"] = True
+                necromancer["necromancerReviveUsed"] = True
+                revived.append(target)
+                game["recentlyDeadIds"] = [
+                    player_id for player_id in game["recentlyDeadIds"] if player_id != target["id"]
+                ]
         if wolf_victim and not saved and wolf_victim["id"] not in protected_ids:
             night_deaths.insert(0, wolf_victim)
         elif wolf_victim and wolf_victim["id"] in protected_ids:
-            narrator_log.append(f"De Beschermengel blokkeerde de aanval op {wolf_victim['name']}.")
+            protectors = []
+            if wolf_victim["id"] in guardian_protected_ids:
+                protectors.append("de Beschermengel")
+            if wolf_victim["id"] in doctor_protected_ids:
+                protectors.append("de Dokter")
+            protector_text = " en ".join(protectors)
+            protector_text = protector_text[0].upper() + protector_text[1:]
+            narrator_log.append(f"{protector_text} blokkeerde de aanval op {wolf_victim['name']}.")
+            for player_id, action in game["specialActions"].items():
+                doctor = player_by_id(player_id)
+                if (
+                    doctor and action.get("kind") == "doctor" and action.get("targetId") == wolf_victim["id"] and
+                    doctor is wolf_victim
+                ):
+                    doctor["doctorSelfSaveUsed"] = True
         elif wolf_victim and saved:
             narrator_log.append(f"De Heks redde {wolf_victim['name']} van de wolvenaanval.")
         eliminated = eliminate_with_lovers(night_deaths)
@@ -839,6 +956,8 @@ def advance_game():
             target = player_by_id(action.get("targetId"))
             if thief and target and action.get("kind") == "thief":
                 thief["role"], target["role"] = target["role"], thief["role"]
+        if revived:
+            narrator_log.append(f"Teruggekeerd: {', '.join(player['name'] for player in revived)}.")
         if eliminated:
             narrator_log.append(f"Overleden: {', '.join(player['name'] for player in eliminated)}.")
         else:
@@ -860,7 +979,7 @@ def advance_game():
         victim = player_by_id(game["pendingNightVictimId"])
         game["pendingNightVictimId"] = None
         if victim and victim["alive"]:
-            victim["alive"] = False
+            eliminate_with_lovers([victim])
             set_phase("dawn", {"type": "death", "playerId": victim["id"], "message": f'{victim["name"]} heeft de nacht niet overleefd.'})
         else:
             set_phase("dawn", {"type": "safe_night", "message": "Iedereen heeft de nacht overleefd."})
@@ -934,6 +1053,16 @@ def start_game(werewolf_count=None, role_counts=None, dual=False):
         raise ValueError("At least 4 players are required.")
     selected = []
     if isinstance(role_counts, dict):
+        unavailable = []
+        for role in ROLES:
+            try:
+                requested_count = int(role_counts.get(role["id"], 0))
+            except (TypeError, ValueError):
+                requested_count = 0
+            if role["id"] not in FULLY_AUTOMATED_ROLES and requested_count > 0:
+                unavailable.append(DUTCH_ROLES[role["id"]][0])
+        if unavailable:
+            raise ValueError(f"Nog niet volledig geïmplementeerde rollen kunnen niet worden gekozen: {', '.join(unavailable)}.")
         for role in ROLES:
             if role["team"] == "additional" and not dual:
                 continue
@@ -981,11 +1110,14 @@ def start_game(werewolf_count=None, role_counts=None, dual=False):
         player["alive"] = True
         player["witchKillUsed"] = False
         player["witchReviveUsed"] = False
+        player["doctorSelfSaveUsed"] = False
+        player["necromancerReviveUsed"] = False
     game.update({"dualRoleMode": dual, "round": 1, "winner": None, "pendingNightVictimId": None})
     game["seerWasAssigned"] = any("seer" in assignment for assignment in assignments)
     game["specialWinners"] = []
     game["specialActions"] = {}
     game["lovers"] = []
+    game["recentlyDeadIds"] = []
     game["thiefActors"] = [
         player["id"] for player, assignment in zip(game["players"], assignments) if "thief" in assignment
     ]
@@ -1006,6 +1138,8 @@ def prepare_rematch():
         player["alive"] = True
         player["witchKillUsed"] = False
         player["witchReviveUsed"] = False
+        player["doctorSelfSaveUsed"] = False
+        player["necromancerReviveUsed"] = False
     broadcast()
 
 
@@ -1124,7 +1258,7 @@ class Handler(BaseHTTPRequestHandler):
                 if url.path == "/api/health":
                     return self.send_json(200, {"ok": True, "pythonMode": True})
                 if url.path == "/api/roles":
-                    return self.send_json(200, {"roles": [public_role(role) for role in ROLES]})
+                    return self.send_json(200, {"roles": [public_role(role) for role in selectable_roles()]})
                 if url.path.startswith("/api/avatar/"):
                     player = player_by_id(url.path[len("/api/avatar/"):])
                     if not player or not player["avatar"]:

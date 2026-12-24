@@ -27,6 +27,8 @@ class PythonGameTests(unittest.TestCase):
     def test_role_catalogue_and_compatibility(self):
         self.assertEqual(len(server.ROLES), 49)
         self.assertTrue(server.roles_compatible("seer", "doctor"))
+        self.assertFalse(server.roles_compatible("thief", "doctor"))
+        self.assertFalse(server.roles_compatible("thief", "necromancer"))
         self.assertFalse(server.roles_compatible("seer", "aura_seer"))
         self.assertFalse(server.roles_compatible("villager", "werewolf"))
         self.assertEqual(len(server.DUTCH_ROLES), 49)
@@ -273,6 +275,16 @@ class PythonGameTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "maar één Dief"):
             server.start_game(role_counts={"werewolf": 1, "thief": 2, "villager": 1})
 
+    def test_only_fully_implemented_roles_are_selectable(self):
+        selectable_ids = {role["id"] for role in server.selectable_roles()}
+        self.assertEqual(selectable_ids, server.FULLY_AUTOMATED_ROLES)
+        self.assertIn("doctor", selectable_ids)
+        self.assertIn("necromancer", selectable_ids)
+        self.assertNotIn("hunter", selectable_ids)
+        self.add_players(4)
+        with self.assertRaisesRegex(ValueError, "niet volledig geïmplementeerde rollen"):
+            server.start_game(role_counts={"werewolf": 1, "seer": 1, "hunter": 1, "villager": 1})
+
     def test_cupid_links_two_lovers_and_death_cascades(self):
         players = self.add_players(6)
         for player, role_id in zip(players, ("werewolf", "seer", "cupid", "villager", "villager", "villager")):
@@ -335,6 +347,61 @@ class PythonGameTests(unittest.TestCase):
         self.assertEqual(server.game["specialActions"][players[0]["id"]]["targetId"], players[0]["id"])
         self.assertIn("jezelf", server.player_instruction(players[0]))
 
+    def test_doctor_blocks_attack_and_self_save_is_consumed_only_on_success(self):
+        players = self.add_players(4)
+        for player, role_id in zip(players, ("werewolf", "seer", "doctor", "villager")):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        server.game["round"] = 1
+        server.game["seerWasAssigned"] = True
+        server.submit_action(players[0], players[2]["id"])
+        server.submit_action(players[1], players[0]["id"])
+        server.submit_special_action(players[2], {"targetId": players[2]["id"]})
+        server.advance_game()
+
+        self.assertTrue(players[2]["alive"])
+        self.assertTrue(players[2]["doctorSelfSaveUsed"])
+        self.assertIn("De Dokter blokkeerde de aanval op Player 2.", server.game["narratorLog"])
+        server.set_phase("night_wolves")
+        self.assertNotIn(players[2]["id"], {target["id"] for target in server.special_action_state(players[2])["targets"]})
+
+        server.game = server.new_game()
+        players = self.add_players(4)
+        for player, role_id in zip(players, ("werewolf", "seer", "doctor", "villager")):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        server.game["seerWasAssigned"] = True
+        server.submit_action(players[0], players[3]["id"])
+        server.submit_action(players[1], players[0]["id"])
+        server.submit_special_action(players[2], {"targetId": players[2]["id"]})
+        server.advance_game()
+        self.assertFalse(players[2].get("doctorSelfSaveUsed", False))
+
+    def test_necromancer_revives_latest_death_once_or_may_pass(self):
+        players = self.add_players(5)
+        for player, role_id in zip(players, ("werewolf", "seer", "necromancer", "villager", "villager")):
+            player["role"] = role_id
+        players[3]["alive"] = False
+        server.game["recentlyDeadIds"] = [players[3]["id"]]
+        server.game["phase"] = "night_wolves"
+        server.game["round"] = 2
+        server.game["seerWasAssigned"] = True
+        server.submit_special_action(players[2], {"choice": "pass"})
+        self.assertFalse(players[2].get("necromancerReviveUsed", False))
+
+        server.game["specialActions"].clear()
+        server.submit_special_action(players[2], {"choice": "revive", "targetId": players[3]["id"]})
+        server.submit_action(players[0], players[4]["id"])
+        server.submit_action(players[1], players[0]["id"])
+        server.advance_game()
+
+        self.assertTrue(players[3]["alive"])
+        self.assertTrue(players[2]["necromancerReviveUsed"])
+        server.set_phase("night_wolves")
+        self.assertIsNone(server.special_action_state(players[2]))
+        self.assertFalse(players[4]["alive"])
+        self.assertIn("Teruggekeerd: Player 3.", server.game["narratorLog"])
+
     def test_guardian_and_witch_actions_resolve_in_parallel(self):
         players = self.add_players(5)
         roles = ("werewolf", "seer", "guardian_angel", "witch", "villager")
@@ -370,7 +437,7 @@ class PythonGameTests(unittest.TestCase):
         self.assertLess(titles.index("Weerwolven"), titles.index("Heks"))
         self.assertEqual(next(step for step in guide["steps"] if step["title"] == "Beschermengel")["mode"], "automatic")
         doctor = next(step for step in guide["steps"] if step["title"] == "Dokter")
-        self.assertEqual(doctor["mode"], "manual")
+        self.assertEqual(doctor["mode"], "automatic")
         self.assertIn("Beschermt elke nacht", doctor["text"])
         self.assertNotIn("narratorGuide", server.display_state())
         self.assertNotIn("narratorGuide", server.player_state(players[0]))
@@ -515,7 +582,7 @@ class PythonGameTests(unittest.TestCase):
         self.assertIn("weerwolven aanvallen", server.player_instruction(players[0]))
         self.assertIn("speciale kracht", server.player_instruction(players[0]))
         self.assertIn("Dokter", server.player_instruction(players[1]))
-        self.assertIn("spelleider", server.player_instruction(players[1]))
+        self.assertNotIn("spelleider", server.player_instruction(players[1]))
 
     def test_fool_and_tanner_receive_independent_day_vote_wins(self):
         for role_id in ("fool", "tanner"):

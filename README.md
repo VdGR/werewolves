@@ -80,6 +80,8 @@ The Python server fully processes the Witch, Cupid, Thief, and Guardian Angel. T
 
 The Sheriff is also fully processed as a public additional role. Every player sees the Sheriff badge, and the Sheriff's daytime vote counts twice.
 
+The Doctor and Necromancer are fully processed as well. The Doctor blocks one pack attack per night and may successfully save themself once per game. The Necromancer may revive one player from the latest death event once per game, or pass and keep the power. Roles that are not fully implemented are documented in `ROLE_STATUS.md`, but are deliberately hidden from game setup and rejected by the server if submitted manually.
+
 All 49 role names and card explanations are shown in Dutch by the Python server. The original English name is retained internally only for compatibility and diagnostics.
 
 See [ROLE_STATUS.md](ROLE_STATUS.md) for the complete table of implemented, partially implemented, and host-guided roles and their abilities.
