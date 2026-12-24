@@ -1,0 +1,131 @@
+/* A calmer, phase-focused layout used only by the Python server. */
+.python-ui .card,
+.python-ui .phase-card,
+.python-ui .role-card,
+.python-ui .vision-card,
+.python-ui .winner-card {
+  padding: 1rem;
+}
+
+.python-ui .python-collapsed {
+  display: none;
+}
+
+.python-ui .role-setup-heading {
+  gap: 0.6rem;
+  flex-wrap: wrap;
+}
+
+.python-ui .role-option {
+  padding-block: 0.55rem;
+}
+
+.python-ui .roster-player > span:nth-child(3),
+.python-ui .player-chip > span:last-child,
+.python-ui .target-button {
+  font-weight: 800;
+}
+
+.python-ui .python-compact-session {
+  min-height: auto;
+  padding: 0.65rem 0.85rem;
+  cursor: pointer;
+}
+
+.python-ui .python-compact-session:not(.python-expanded) p,
+.python-ui .python-compact-session:not(.python-expanded) strong {
+  display: none;
+}
+
+.python-ui[data-phase="night_wolves"] .village-card,
+.python-ui[data-phase="day_vote"] .village-card {
+  display: none;
+}
+
+.python-ui .target-list {
+  gap: 0.55rem;
+}
+
+.python-ui .target-button {
+  padding-block: 0.75rem;
+}
+
+.python-ui .python-vision-result {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 0.8rem;
+  margin: 0.65rem 0 0;
+  font-size: 1.15rem;
+}
+
+.python-ui .python-vision-result strong {
+  font-size: 1.35rem;
+}
+
+.python-ui .python-action-list {
+  display: grid;
+  gap: 0.45rem;
+  margin-top: 0.7rem;
+}
+
+.python-ui .python-action-row {
+  display: grid;
+  grid-template-columns: 1.6rem 1fr;
+  align-items: center;
+  gap: 0.45rem;
+  padding: 0.45rem 0.55rem;
+  border-radius: 0.6rem;
+  background: rgba(255, 255, 255, 0.04);
+}
+
+.python-ui .python-action-row > span:last-child {
+  display: grid;
+}
+
+.python-ui .python-action-row strong {
+  font-weight: 850;
+}
+
+.python-ui .python-action-row small {
+  color: var(--muted);
+}
+
+.python-ui .python-action-marker {
+  font-weight: 900;
+  text-align: center;
+}
+
+.python-ui .python-action-row.complete .python-action-marker {
+  color: #7ee2a3;
+}
+
+.python-ui .python-action-row.pending .python-action-marker {
+  color: #e7c77a;
+}
+
+.python-ui .python-verdict {
+  border-radius: 999px;
+  padding: 0.35rem 0.7rem;
+  font-weight: 800;
+}
+
+.python-ui .python-verdict.wolf {
+  color: #ffd8d8;
+  background: rgba(165, 42, 42, 0.45);
+}
+
+.python-ui .python-verdict.safe {
+  color: #d7ffe4;
+  background: rgba(40, 120, 72, 0.45);
+}
+
+@media (max-width: 760px) {
+  .python-ui .host-grid {
+    gap: 0.8rem;
+  }
+
+  .python-ui .roster-card {
+    order: 2;
+  }
+}

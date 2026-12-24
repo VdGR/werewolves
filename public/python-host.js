@@ -1,0 +1,58 @@
+// Python-server-only host simplification and unified-night wording.
+document.body.classList.add("python-ui");
+
+const pythonRolePicker = document.querySelector("#role-picker");
+pythonRolePicker.classList.add("python-collapsed");
+
+const pythonRoleToggle = document.createElement("button");
+pythonRoleToggle.type = "button";
+pythonRoleToggle.className = "ghost small";
+pythonRoleToggle.textContent = "Rollen aanpassen";
+pythonRoleToggle.addEventListener("click", () => {
+  const collapsed = pythonRolePicker.classList.toggle("python-collapsed");
+  pythonRoleToggle.textContent = collapsed ? "Rollen aanpassen" : "Rollen verbergen";
+});
+document.querySelector(".role-setup-heading").append(pythonRoleToggle);
+
+const pythonActionList = document.createElement("div");
+pythonActionList.className = "python-action-list";
+document.querySelector("#game-controls > div").append(pythonActionList);
+
+const pythonBasePhasePrompt = phasePrompt;
+phasePrompt = function pythonPhasePrompt(phase) {
+  if (phase === "night_wolves") return "Alle automatische nachtrollen kiezen nu tegelijk op hun eigen gsm.";
+  return pythonBasePhasePrompt(phase);
+};
+
+const pythonBaseAdvanceLabel = advanceLabel;
+advanceLabel = function pythonAdvanceLabel(phase) {
+  if (phase === "night_wolves") return "Rond de nacht af";
+  return pythonBaseAdvanceLabel(phase);
+};
+
+const pythonBaseHostRender = render;
+render = function renderPythonHostState(state) {
+  pythonBaseHostRender(state);
+  const actionRows = (state.actionStatus || []).map((action) => {
+    const row = document.createElement("div");
+    row.className = `python-action-row ${action.submitted ? "complete" : "pending"}`;
+    const marker = document.createElement("span");
+    marker.className = "python-action-marker";
+    marker.textContent = action.submitted ? "✓" : "…";
+    const details = document.createElement("span");
+    const name = document.createElement("strong");
+    name.textContent = action.name;
+    const ability = document.createElement("small");
+    ability.textContent = action.ability;
+    details.append(name, ability);
+    row.append(marker, details);
+    return row;
+  });
+  pythonActionList.replaceChildren(...actionRows);
+
+  const progress = state.actionProgress || { submitted: 0, total: 0 };
+  const waiting = progress.total > progress.submitted;
+  const advance = document.querySelector("#advance-button");
+  advance.disabled = state.phase === "night_wolves" && waiting;
+  advance.title = advance.disabled ? "Wacht tot alle nachtacties zijn voltooid" : "";
+};

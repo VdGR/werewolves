@@ -74,6 +74,14 @@ New-NetFirewallRule -DisplayName "LAN Werewolves Python" -Direction Inbound -Pro
 
 The QR dependency is optional: without it, the application still runs and shows the join URL in place of a QR code. Pillow is also optional; without it, player portraits are ignored.
 
+In the Python version, all automatically supported night roles act in parallel. The host sees a live completion checklist and cannot end the night until every required action is submitted. Secret targets are not shown on the host screen. Roles marked **host-begeleid** still require the host to resolve their special tabletop effects manually.
+
+Run the Python game regression tests with:
+
+```bash
+python3 -m unittest discover -s test -p "test_python_server.py" -v
+```
+
 ## Run with Docker on a local LAN
 
 On a Linux laptop with Docker Engine and Docker Compose, build and start the game with:

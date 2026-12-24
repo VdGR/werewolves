@@ -1,0 +1,191 @@
+import unittest
+from unittest import mock
+
+import python_server as server
+
+
+class PythonGameTests(unittest.TestCase):
+    def setUp(self):
+        server.game = server.new_game()
+        server.clients.clear()
+
+    def add_players(self, count):
+        players = []
+        for index in range(count):
+            player = {
+                "id": f"p{index}", "token": f"t{index}", "resumeCode": f"{100000 + index}",
+                "name": f"Player {index}", "role": None, "secondaryRole": None,
+                "alive": True, "connected": False, "avatar": None, "avatarVersion": None,
+            }
+            server.game["players"].append(player)
+            players.append(player)
+        return players
+
+    def players_with(self, role_id):
+        return [player for player in server.game["players"] if server.has_role(player, role_id)]
+
+    def test_role_catalogue_and_compatibility(self):
+        self.assertEqual(len(server.ROLES), 48)
+        self.assertTrue(server.roles_compatible("seer", "doctor"))
+        self.assertFalse(server.roles_compatible("seer", "aura_seer"))
+        self.assertFalse(server.roles_compatible("villager", "werewolf"))
+
+    def test_default_game_assigns_working_wolves_and_seer(self):
+        self.add_players(6)
+        server.start_game()
+        self.assertEqual(len(self.players_with("werewolf")), 2)
+        self.assertEqual(len(self.players_with("seer")), 1)
+        self.assertEqual(server.game["phase"], "night_wolves")
+        for wolf in self.players_with("werewolf"):
+            self.assertEqual(len(server.available_targets(wolf)), 4)
+        self.assertEqual(len(server.available_targets(self.players_with("seer")[0])), 5)
+
+    def test_host_cannot_skip_werewolf_or_seer_actions(self):
+        self.add_players(4)
+        server.start_game()
+        self.assertEqual(server.action_progress(), {"submitted": 0, "total": 2})
+        self.assertEqual(
+            {action["ability"] for action in server.action_status()},
+            {"Weerwolfaanval", "Visioen van de Ziener"},
+        )
+        with self.assertRaisesRegex(ValueError, "Wacht nog op 2 acties"):
+            server.advance_game()
+        wolf = self.players_with("werewolf")[0]
+        seer = self.players_with("seer")[0]
+        victim = next(player for player in server.game["players"] if not server.has_property(player, "isWolf"))
+        server.submit_action(wolf, victim["id"])
+        self.assertEqual(server.action_progress(), {"submitted": 1, "total": 2})
+        with self.assertRaisesRegex(ValueError, "Wacht nog op 1 actie"):
+            server.advance_game()
+        server.submit_action(seer, wolf["id"])
+        server.advance_game()
+        self.assertEqual(server.game["phase"], "dawn")
+
+    def test_seer_can_inspect_exactly_one_player_per_night(self):
+        self.add_players(4)
+        server.start_game()
+        wolf = self.players_with("werewolf")[0]
+        seer = self.players_with("seer")[0]
+        victim = next(player for player in server.game["players"] if player not in (wolf, seer))
+        server.submit_action(wolf, victim["id"])
+        server.submit_action(seer, wolf["id"])
+        state = server.player_state(seer)
+        self.assertEqual(state["vision"], {"name": wolf["name"], "isWerewolf": True})
+        self.assertEqual(state["targets"], [])
+        other = next(player for player in server.game["players"] if player not in (seer, wolf))
+        with self.assertRaisesRegex(ValueError, "maar één speler"):
+            server.submit_action(seer, other["id"])
+        self.assertEqual(server.game["actions"][seer["id"]], wolf["id"])
+
+    def test_werewolf_attack_is_applied_at_dawn(self):
+        self.add_players(4)
+        server.start_game()
+        wolf = self.players_with("werewolf")[0]
+        seer = self.players_with("seer")[0]
+        victim = next(player for player in server.game["players"] if player not in (wolf, seer))
+        server.submit_action(wolf, victim["id"])
+        server.submit_action(seer, wolf["id"])
+        server.advance_game()
+        self.assertFalse(victim["alive"])
+        self.assertEqual(server.game["phase"], "dawn")
+        self.assertEqual(server.game["lastEvent"]["type"], "death")
+        self.assertEqual(server.game["lastEvent"]["playerId"], victim["id"])
+
+    def test_tied_werewolf_vote_kills_nobody(self):
+        self.add_players(6)
+        server.start_game()
+        wolves = self.players_with("werewolf")
+        targets = [player for player in server.game["players"] if not server.has_property(player, "isWolf")]
+        server.submit_action(wolves[0], targets[0]["id"])
+        server.submit_action(wolves[1], targets[1]["id"])
+        seer = self.players_with("seer")[0]
+        server.submit_action(seer, wolves[0]["id"])
+        server.advance_game()
+        self.assertTrue(all(player["alive"] for player in server.game["players"]))
+        self.assertEqual(server.game["lastEvent"]["type"], "safe_night")
+
+    def test_werewolves_cannot_target_each_other(self):
+        self.add_players(6)
+        server.start_game()
+        wolves = self.players_with("werewolf")
+        target_ids = {target["id"] for target in server.available_targets(wolves[0])}
+        self.assertNotIn(wolves[1]["id"], target_ids)
+        with self.assertRaisesRegex(ValueError, "geen geldige keuze"):
+            server.submit_action(wolves[0], wolves[1]["id"])
+
+    def test_game_without_seer_does_not_get_stuck(self):
+        self.add_players(4)
+        server.start_game(role_counts={"werewolf": 1, "villager": 3})
+        wolf = self.players_with("werewolf")[0]
+        victim = next(player for player in server.game["players"] if player is not wolf)
+        server.submit_action(wolf, victim["id"])
+        server.advance_game()
+        self.assertEqual(server.game["phase"], "dawn")
+        self.assertFalse(victim["alive"])
+
+    def test_village_wins_as_soon_as_last_werewolf_dies(self):
+        self.add_players(4)
+        server.start_game()
+        wolf = self.players_with("werewolf")[0]
+        victim = next(player for player in server.game["players"] if player is not wolf and not server.has_role(player, "seer"))
+        server.submit_action(wolf, victim["id"])
+        seer = self.players_with("seer")[0]
+        server.submit_action(seer, wolf["id"])
+        server.advance_game()
+        server.advance_game()
+        server.advance_game()
+        for voter in list(server.alive_players()):
+            target = wolf if voter is not wolf else next(player for player in server.alive_players() if player is not wolf)
+            server.submit_action(voter, target["id"])
+        server.advance_game()
+        self.assertEqual(server.game["phase"], "ended")
+        self.assertEqual(server.game["winner"], "village")
+        self.assertEqual(server.game["lastEvent"]["type"], "victory")
+
+    def test_day_vote_requires_every_living_player_and_resolves(self):
+        self.add_players(5)
+        server.start_game()
+        wolf = self.players_with("werewolf")[0]
+        night_target = next(player for player in server.game["players"] if player is not wolf and not server.has_role(player, "seer"))
+        server.submit_action(wolf, night_target["id"])
+        seer = self.players_with("seer")[0]
+        server.submit_action(seer, wolf["id"])
+        server.advance_game()
+        server.advance_game()
+        server.advance_game()
+        self.assertEqual(server.game["phase"], "day_vote")
+        voters = server.alive_players()
+        for voter in voters[:-1]:
+            target = next(player for player in voters if player is not voter)
+            server.submit_action(voter, target["id"])
+        with self.assertRaisesRegex(ValueError, "Wacht nog op 1 actie"):
+            server.advance_game()
+        last = voters[-1]
+        target = next(player for player in voters if player is not last)
+        server.submit_action(last, target["id"])
+        server.advance_game()
+        self.assertIn(server.game["phase"], ("day_result", "ended"))
+
+    def test_rejects_midgame_restart_and_unbalanced_setup(self):
+        self.add_players(4)
+        server.start_game()
+        with self.assertRaisesRegex(ValueError, "al gestart"):
+            server.start_game()
+
+        server.game = server.new_game()
+        self.add_players(4)
+        with self.assertRaisesRegex(ValueError, "more non-Werewolves"):
+            server.start_game(role_counts={"werewolf": 2, "villager": 1, "seer": 1})
+
+    def test_minimum_role_count_is_enforced(self):
+        self.add_players(4)
+        with self.assertRaisesRegex(ValueError, "Mason requires at least 2"):
+            server.start_game(role_counts={"werewolf": 1, "seer": 1, "mason": 1, "villager": 1})
+
+    def test_oversized_avatar_is_safely_ignored(self):
+        with mock.patch("base64.b64decode", return_value=b"x" * 2_750_001):
+            self.assertIsNone(server.process_avatar("data:image/jpeg;base64,anything"))
+
+
+if __name__ == "__main__":
+    unittest.main()

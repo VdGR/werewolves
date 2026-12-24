@@ -33,7 +33,7 @@ PUBLIC_URL = os.environ.get("PUBLIC_URL", "").rstrip("/")
 
 PHASE_LABELS = {
     "lobby": "Lobby",
-    "night_wolves": "De weerwolven worden wakker",
+    "night_wolves": "Nachtelijke acties",
     "night_seer": "De ziener wordt wakker",
     "dawn": "Het dorp wordt wakker",
     "day_discussion": "Bespreking in het dorp",
@@ -160,10 +160,13 @@ def public_players():
 def available_targets(player):
     if not player["alive"]:
         return []
-    if game["phase"] == "night_wolves" and has_property(player, "packVoter"):
-        pool = [target for target in alive_players() if not has_property(target, "isWolf")]
-    elif game["phase"] == "night_seer" and has_role(player, "seer"):
-        pool = [target for target in alive_players() if target is not player]
+    if game["phase"] == "night_wolves":
+        if has_property(player, "packVoter"):
+            pool = [target for target in alive_players() if not has_property(target, "isWolf")]
+        elif has_role(player, "seer") and player["id"] not in game["actions"]:
+            pool = [target for target in alive_players() if target is not player]
+        else:
+            pool = []
     elif game["phase"] == "day_vote":
         pool = [target for target in alive_players() if target is not player]
     else:
@@ -184,7 +187,11 @@ def player_instruction(player):
         "ended": "Het spel is afgelopen.",
     }
     if phase == "night_wolves":
-        return "Kies in stilte wie de weerwolven aanvallen." if has_property(player, "packVoter") else "Sluit je ogen en wacht rustig af."
+        if has_property(player, "packVoter"):
+            return "Kies in stilte wie de weerwolven aanvallen. Alle nachtrollen handelen nu tegelijk."
+        if has_role(player, "seer"):
+            return "Bekijk in stilte één speler. Alle nachtrollen handelen nu tegelijk."
+        return "Sluit je ogen en wacht rustig af terwijl de nachtrollen tegelijk handelen."
     if phase == "night_seer":
         return "Kies één speler van wie je de rol wilt zien." if has_role(player, "seer") else "Sluit je ogen en wacht rustig af."
     return messages.get(phase, "Wacht op de spelleider.")
@@ -193,7 +200,7 @@ def player_instruction(player):
 def player_state(player):
     own_action = game["actions"].get(player["id"])
     vision = None
-    if game["phase"] == "night_seer" and has_role(player, "seer") and own_action:
+    if game["phase"] in ("night_wolves", "night_seer") and has_role(player, "seer") and own_action:
         target = player_by_id(own_action)
         if target:
             vision = {"name": target["name"], "isWerewolf": any(
@@ -228,7 +235,10 @@ def player_state(player):
 def action_progress():
     phase = game["phase"]
     if phase == "night_wolves":
-        eligible = [player for player in alive_players() if has_property(player, "packVoter")]
+        eligible = [
+            player for player in alive_players()
+            if has_property(player, "packVoter") or has_role(player, "seer")
+        ]
     elif phase == "night_seer":
         eligible = [player for player in alive_players() if has_role(player, "seer")]
     elif phase == "day_vote":
@@ -236,6 +246,49 @@ def action_progress():
     else:
         eligible = []
     return {"submitted": sum(player["id"] in game["actions"] for player in eligible), "total": len(eligible)}
+
+
+def action_status():
+    """Host-visible completion checklist without exposing secret targets."""
+    phase = game["phase"]
+    if phase == "night_wolves":
+        eligible = [
+            player for player in alive_players()
+            if has_property(player, "packVoter") or has_role(player, "seer")
+        ]
+        return [{
+            "playerId": player["id"],
+            "name": player["name"],
+            "ability": "Weerwolfaanval" if has_property(player, "packVoter") else "Visioen van de Ziener",
+            "submitted": player["id"] in game["actions"],
+        } for player in eligible]
+    if phase == "day_vote":
+        return [{
+            "playerId": player["id"], "name": player["name"], "ability": "Dorpsstem",
+            "submitted": player["id"] in game["actions"],
+        } for player in alive_players()]
+    return []
+
+
+def submit_action(player, target_id):
+    """Validate and record one player action for the current phase."""
+    if not player["alive"]:
+        raise ValueError("Je bent uitgeschakeld.")
+    if has_role(player, "seer") and not has_property(player, "packVoter") and player["id"] in game["actions"]:
+        raise ValueError("De ziener kan maar één speler per nacht bekijken.")
+    if target_id not in {target["id"] for target in available_targets(player)}:
+        raise ValueError("Dit is geen geldige keuze.")
+    game["actions"][player["id"]] = target_id
+    broadcast()
+
+
+def require_all_actions():
+    """Do not silently skip a phase while eligible players still need to act."""
+    progress = action_progress()
+    missing = progress["total"] - progress["submitted"]
+    if missing:
+        label = "actie" if missing == 1 else "acties"
+        raise ValueError(f"Wacht nog op {missing} {label} voordat je verdergaat.")
 
 
 def host_state():
@@ -247,7 +300,7 @@ def host_state():
             "connected": player["connected"], "avatarVersion": player["avatarVersion"],
             "roles": [] if game["phase"] == "lobby" else [public_role(role) for role in player_roles(player)],
         } for player in game["players"]],
-        "actionProgress": action_progress(), "event": game["lastEvent"],
+        "actionProgress": action_progress(), "actionStatus": action_status(), "event": game["lastEvent"],
         "winner": game["winner"], "dualRoleMode": game["dualRoleMode"],
     }
 
@@ -311,10 +364,18 @@ def finish_if_needed():
 def advance_game():
     phase = game["phase"]
     if phase == "night_wolves":
+        require_all_actions()
         target_id, tied = tally_votes(lambda player: has_property(player, "packVoter"))
-        game["pendingNightVictimId"] = None if tied else target_id
-        set_phase("night_seer")
+        victim = player_by_id(None if tied else target_id)
+        if victim and victim["alive"]:
+            victim["alive"] = False
+            set_phase("dawn", {"type": "death", "playerId": victim["id"], "message": f'{victim["name"]} heeft de nacht niet overleefd.'})
+        else:
+            set_phase("dawn", {"type": "safe_night", "message": "Iedereen heeft de nacht overleefd."})
+        if not finish_if_needed():
+            broadcast()
     elif phase == "night_seer":
+        require_all_actions()
         victim = player_by_id(game["pendingNightVictimId"])
         game["pendingNightVictimId"] = None
         if victim and victim["alive"]:
@@ -329,6 +390,7 @@ def advance_game():
     elif phase == "day_discussion":
         set_phase("day_vote")
     elif phase == "day_vote":
+        require_all_actions()
         target_id, tied = tally_votes()
         victim = player_by_id(target_id)
         if victim and victim["alive"]:
@@ -371,6 +433,8 @@ def pair_roles(role_ids):
 
 
 def start_game(werewolf_count=None, role_counts=None, dual=False):
+    if game["phase"] != "lobby":
+        raise ValueError("Het spel is al gestart.")
     player_count = len(game["players"])
     if player_count < 4:
         raise ValueError("At least 4 players are required.")
@@ -398,8 +462,18 @@ def start_game(werewolf_count=None, role_counts=None, dual=False):
         raise ValueError(f"Choose exactly {expected} roles; currently {len(selected)} are selected.")
     if not any(ROLE_MAP[role_id]["isWolf"] and ROLE_MAP[role_id]["team"] == "werewolf" for role_id in selected):
         raise ValueError("Choose at least one Werewolf role that belongs to the Werewolf team.")
+    for role in ROLES:
+        count = selected.count(role["id"])
+        if 0 < count < role["minimum"]:
+            raise ValueError(f'{role["name"]} requires at least {role["minimum"]} copies.')
     assignments = pair_roles(selected) if dual else [[role_id] for role_id in selected]
     random.shuffle(assignments)
+    wolf_players = sum(
+        any(ROLE_MAP[role_id]["isWolf"] and ROLE_MAP[role_id]["team"] == "werewolf" for role_id in assignment)
+        for assignment in assignments
+    )
+    if wolf_players >= player_count - wolf_players:
+        raise ValueError("The game must start with more non-Werewolves than Werewolves.")
     for player, assignment in zip(game["players"], assignments):
         player["role"] = assignment[0]
         player["secondaryRole"] = assignment[1] if len(assignment) > 1 else None
@@ -414,6 +488,7 @@ def process_avatar(data_url):
         return None
     try:
         from PIL import Image, ImageOps
+        Image.MAX_IMAGE_PIXELS = 20_000_000
         _, encoded = data_url.split(",", 1)
         raw = base64.b64decode(encoded, validate=True)
         if len(raw) > 2_750_000:
@@ -444,6 +519,8 @@ def qr_svg(value):
 STATIC_FILES = {
     "/": "player.html", "/host": "host.html", "/display": "display.html",
     "/styles.css": "styles.css", "/player.js": "player.js",
+    "/python-player.js": "python-player.js",
+    "/python-host.js": "python-host.js", "/python-ui.css": "python-ui.css",
     "/host.js": "host.js", "/display.js": "display.js",
 }
 
@@ -467,7 +544,7 @@ class Handler(BaseHTTPRequestHandler):
 
     def read_json(self, maximum=16384):
         length = int(self.headers.get("Content-Length", "0"))
-        if length > maximum:
+        if length < 0 or length > maximum:
             raise ValueError("Request body is too large.")
         if not length:
             return {}
@@ -495,10 +572,21 @@ class Handler(BaseHTTPRequestHandler):
         try:
             if url.path in STATIC_FILES:
                 path = PUBLIC_DIR / STATIC_FILES[url.path]
+                content = path.read_bytes()
+                if url.path == "/":
+                    content = content.replace(
+                        b'<script src="/player.js" defer></script>',
+                        b'<link rel="stylesheet" href="/python-ui.css" />\n    <script src="/player.js" defer></script>\n    <script src="/python-player.js" defer></script>',
+                    )
+                elif url.path == "/host":
+                    content = content.replace(
+                        b'<script src="/host.js" defer></script>',
+                        b'<link rel="stylesheet" href="/python-ui.css" />\n    <script src="/host.js" defer></script>\n    <script src="/python-host.js" defer></script>',
+                    )
                 content_type = mimetypes.guess_type(path.name)[0] or "application/octet-stream"
                 if content_type.startswith("text/") or content_type == "application/javascript":
                     content_type += "; charset=utf-8"
-                return self.send_bytes(200, path.read_bytes(), content_type, "no-cache")
+                return self.send_bytes(200, content, content_type, "no-cache")
             with game_lock:
                 if url.path == "/api/health":
                     return self.send_json(200, {"ok": True, "pythonMode": True})
@@ -614,13 +702,7 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(200, {"token": player["token"], "resumeCode": code, "state": player_state(player)})
                 if url.path == "/api/action":
                     player = self.require_player(query)
-                    target_id = body.get("targetId")
-                    if not player["alive"]:
-                        return self.send_json(403, {"error": "Je bent uitgeschakeld."})
-                    if target_id not in {target["id"] for target in available_targets(player)}:
-                        return self.send_json(400, {"error": "Dit is geen geldige keuze."})
-                    game["actions"][player["id"]] = target_id
-                    broadcast()
+                    submit_action(player, body.get("targetId"))
                     return self.send_json(200, {"ok": True})
                 if url.path == "/api/host/start":
                     self.require_host(query)
@@ -632,6 +714,9 @@ class Handler(BaseHTTPRequestHandler):
                     return self.send_json(200, {"ok": True})
                 if url.path == "/api/host/reset":
                     self.require_host(query)
+                    for client in tuple(clients):
+                        if client["kind"] == "player":
+                            client["queue"].put({"sessionExpired": True})
                     game = new_game()
                     broadcast()
                     return self.send_json(200, {"ok": True})
