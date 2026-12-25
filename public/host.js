@@ -77,9 +77,7 @@ function render(state) {
 function createAvatar(player) {
   const avatar = document.createElement("span");
   avatar.className = "avatar avatar-host";
-  const initials = document.createElement("span");
-  initials.textContent = player.name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
-  avatar.append(initials);
+  renderGeneratedAvatar(avatar, player);
   if (player.avatarVersion) {
     const image = document.createElement("img");
     image.src = `/api/avatar/${encodeURIComponent(player.id)}?v=${encodeURIComponent(player.avatarVersion)}`;

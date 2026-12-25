@@ -1266,6 +1266,7 @@ def qr_svg(value):
 STATIC_FILES = {
     "/": "player.html", "/host": "host.html", "/display": "display.html",
     "/styles.css": "styles.css", "/player.js": "player.js",
+    "/avatar.js": "avatar.js",
     "/python-player.js": "python-player.js",
     "/python-host.js": "python-host.js", "/python-display.js": "python-display.js",
     "/python-ui.css": "python-ui.css",

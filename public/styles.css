@@ -83,6 +83,35 @@ button { cursor: pointer; }
 
 .avatar { position: relative; display: grid; flex: 0 0 auto; place-items: center; overflow: hidden; border: 2px solid rgba(215,169,75,0.65); border-radius: 50%; color: var(--accent-bright); background: radial-gradient(circle at 35% 25%, #45364f, #19131f 72%); font-weight: 800; }
 .avatar img { position: absolute; inset: 0; width: 100%; height: 100%; object-fit: cover; }
+.avatar-generated { background: var(--avatar-bg); }
+.generated-character { position: absolute; inset: 8% 10% -12%; }
+.generated-face { position: absolute; z-index: 2; inset: 11% 8% 5%; border-radius: 46% 46% 42% 42%; background: var(--avatar-skin); box-shadow: inset 0 -7% 0 rgba(90, 38, 25, 0.1); }
+.generated-character.face-1 .generated-face { border-radius: 50% 50% 38% 38%; }
+.generated-character.face-2 .generated-face { inset-inline: 5%; border-radius: 42% 42% 48% 48%; }
+.generated-character.face-3 .generated-face { inset-inline: 12%; border-radius: 48% 48% 44% 44% / 38% 38% 55% 55%; }
+.generated-ears::before, .generated-ears::after { position: absolute; z-index: 1; top: 43%; width: 17%; height: 23%; content: ""; border-radius: 50%; background: var(--avatar-skin); }
+.generated-ears::before { left: 0; }
+.generated-ears::after { right: 0; }
+.generated-hair { position: absolute; z-index: 3; inset: -5% -3% auto; height: 37%; border-radius: 55% 55% 28% 28%; background: var(--avatar-hair); }
+.generated-hair::after { position: absolute; content: ""; background: var(--avatar-hair); }
+.generated-hair.hair-1 { height: 27%; transform: rotate(-4deg); clip-path: polygon(0 0, 100% 0, 96% 65%, 78% 45%, 60% 78%, 40% 43%, 20% 75%, 3% 55%); }
+.generated-hair.hair-2 { inset: -7% 8% auto; height: 31%; border-radius: 70% 40% 50% 20%; transform: rotate(7deg); }
+.generated-hair.hair-2::after { top: 10%; right: -24%; width: 42%; height: 80%; border-radius: 50%; }
+.generated-hair.hair-3 { inset: -4% -4% auto; height: 23%; border-radius: 50% 50% 20% 20%; clip-path: polygon(0 60%, 10% 12%, 24% 48%, 38% 0, 52% 47%, 68% 3%, 81% 48%, 100% 13%, 96% 100%, 3% 100%); }
+.generated-hair.hair-4 { inset: -8% 4% auto; height: 34%; border-radius: 50%; background: radial-gradient(circle at 15% 50%, var(--avatar-hair) 0 17%, transparent 18%), radial-gradient(circle at 38% 28%, var(--avatar-hair) 0 20%, transparent 21%), radial-gradient(circle at 64% 30%, var(--avatar-hair) 0 21%, transparent 22%), radial-gradient(circle at 85% 55%, var(--avatar-hair) 0 19%, transparent 20%); }
+.generated-eyes { position: absolute; z-index: 4; top: 44%; left: 20%; display: flex; width: 60%; justify-content: space-between; }
+.generated-eyes i { display: block; width: 17%; aspect-ratio: 1; border-radius: 50%; background: #30242d; box-shadow: inset 0.08em 0.08em 0 rgba(255,255,255,0.7); }
+.generated-eyes.eyes-1 i { height: 0.12em; margin-top: 0.1em; border-radius: 50% 50% 0 0; background: transparent; box-shadow: 0 -0.07em 0 #30242d; }
+.generated-eyes.eyes-2 i:first-child { height: 0.1em; margin-top: 0.11em; border-radius: 0; box-shadow: none; }
+.generated-eyes.eyes-3 i { height: 0.09em; margin-top: 0.12em; border-radius: 0; box-shadow: none; }
+.generated-mouth { position: absolute; z-index: 4; top: 68%; left: 37%; width: 26%; height: 15%; }
+.generated-mouth.mouth-0 { border-bottom: 0.08em solid #7d3540; border-radius: 0 0 50% 50%; }
+.generated-mouth.mouth-1 { left: 42%; width: 16%; border-radius: 50%; background: #7d3540; }
+.generated-mouth.mouth-2 { top: 74%; height: 0.07em; background: #7d3540; transform: rotate(-4deg); }
+.generated-mouth.mouth-3 { border-top: 0.08em solid #7d3540; border-radius: 50% 50% 0 0; }
+.generated-mouth.mouth-4 { height: 10%; border-radius: 0 0 45% 45%; background: linear-gradient(#fff 0 45%, #7d3540 46%); }
+.generated-mouth.mouth-5 { left: 43%; width: 18%; height: 8%; border-bottom: 0.07em solid #7d3540; border-radius: 50%; transform: rotate(-12deg); }
+.avatar-generated img { z-index: 10; }
 .avatar-small { width: 1.8rem; height: 1.8rem; font-size: 0.62rem; }
 .avatar-host { width: 2.2rem; height: 2.2rem; font-size: 0.68rem; }
 .avatar-picker { display: flex; align-items: center; gap: 0.9rem; margin: 0.35rem 0 0.5rem; padding: 0.8rem; border: 1px solid var(--border); border-radius: 0.9rem; background: rgba(0,0,0,0.14); }

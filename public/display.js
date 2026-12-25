@@ -64,16 +64,10 @@ function render(state) {
   previousState = state;
 }
 
-function playerInitials(name) {
-  return name.split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
-}
-
 function createAvatar(player, extraClass = "") {
   const avatar = document.createElement("span");
   avatar.className = `avatar ${extraClass}`.trim();
-  const initials = document.createElement("span");
-  initials.textContent = playerInitials(player.name);
-  avatar.append(initials);
+  renderGeneratedAvatar(avatar, player);
   if (player.avatarVersion) {
     const image = document.createElement("img");
     image.src = `/api/avatar/${encodeURIComponent(player.id)}?v=${encodeURIComponent(player.avatarVersion)}`;

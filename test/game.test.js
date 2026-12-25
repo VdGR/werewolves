@@ -4,9 +4,16 @@ const fs = require("node:fs");
 const path = require("node:path");
 
 test("the required application files exist", () => {
-  for (const file of ["server.js", "roles.js", "network.js", "avatar-processor.js", "demo-runner.js", "public/player.html", "public/host.html", "public/display.html", "public/demo.html", "public/player.js", "public/host.js", "public/display.js", "public/demo.js", "public/styles.css"]) {
+  for (const file of ["server.js", "roles.js", "network.js", "avatar-processor.js", "demo-runner.js", "public/player.html", "public/host.html", "public/display.html", "public/demo.html", "public/avatar.js", "public/player.js", "public/host.js", "public/display.js", "public/demo.js", "public/styles.css"]) {
     assert.equal(fs.existsSync(path.join(__dirname, "..", file)), true, `${file} should exist`);
   }
+});
+
+test("generated avatar traits are stable and varied", () => {
+  const { avatarTraits } = require("../public/avatar");
+  assert.deepEqual(avatarTraits("player-a"), avatarTraits("player-a"));
+  const variants = new Set(Array.from({ length: 12 }, (_, index) => JSON.stringify(avatarTraits(`player-${index}`))));
+  assert.ok(variants.size >= 8);
 });
 
 test("network candidates prefer Wi-Fi and hide virtual interfaces", () => {
