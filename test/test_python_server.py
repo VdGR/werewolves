@@ -113,6 +113,11 @@ class PythonGameTests(unittest.TestCase):
         server.start_game()
         self.assertEqual(len(self.players_with("werewolf")), 2)
         self.assertEqual(len(self.players_with("seer")), 1)
+        self.assertEqual(len(self.players_with("villager")), 0)
+        self.assertEqual(
+            {player["role"] for player in server.game["players"]},
+            {"werewolf", "seer", "cupid", "doctor", "guardian_angel"},
+        )
         self.assertEqual(server.game["phase"], "night_wolves")
         for wolf in self.players_with("werewolf"):
             self.assertEqual(len(server.available_targets(wolf)), 4)
@@ -120,7 +125,7 @@ class PythonGameTests(unittest.TestCase):
 
     def test_host_cannot_skip_werewolf_or_seer_actions(self):
         self.add_players(4)
-        server.start_game()
+        server.start_game(role_counts={"werewolf": 1, "seer": 1, "villager": 2})
         self.assertEqual(server.action_progress(), {"submitted": 0, "total": 2})
         self.assertEqual(
             {action["ability"] for action in server.action_status()},
@@ -138,6 +143,27 @@ class PythonGameTests(unittest.TestCase):
         server.submit_action(seer, wolf["id"])
         server.advance_game()
         self.assertEqual(server.game["phase"], "dawn")
+
+    def test_automatic_setup_avoids_villagers_and_uses_only_complete_roles(self):
+        for player_count in range(4, 31):
+            with self.subTest(player_count=player_count):
+                roles = server.automatic_role_ids(player_count)
+                self.assertEqual(len(roles), player_count)
+                self.assertNotIn("villager", roles)
+                self.assertFalse(set(roles) - server.FULLY_AUTOMATED_ROLES)
+                wolves = sum(server.ROLE_MAP[role_id]["isWolf"] for role_id in roles)
+                self.assertGreaterEqual(wolves, 1)
+                self.assertLess(wolves, player_count - wolves)
+        dual_roles = server.automatic_role_ids(8, dual=True)
+        self.assertEqual(len(dual_roles), 16)
+        self.assertEqual(dual_roles.count("sheriff"), 8)
+        self.assertNotIn("villager", dual_roles)
+
+        server.game = server.new_game()
+        self.add_players(8)
+        server.start_game(dual=True)
+        self.assertTrue(all(player["secondaryRole"] == "sheriff" for player in server.game["players"]))
+        self.assertTrue(all(player["role"] != "villager" for player in server.game["players"]))
 
     def test_seer_can_inspect_exactly_one_player_per_night(self):
         self.add_players(4)
@@ -157,7 +183,7 @@ class PythonGameTests(unittest.TestCase):
 
     def test_werewolf_attack_is_applied_at_dawn(self):
         self.add_players(4)
-        server.start_game()
+        server.start_game(role_counts={"werewolf": 1, "seer": 1, "villager": 2})
         wolf = self.players_with("werewolf")[0]
         seer = self.players_with("seer")[0]
         victim = next(player for player in server.game["players"] if player not in (wolf, seer))
@@ -171,7 +197,7 @@ class PythonGameTests(unittest.TestCase):
 
     def test_tied_werewolf_vote_kills_nobody(self):
         self.add_players(6)
-        server.start_game()
+        server.start_game(role_counts={"werewolf": 2, "seer": 1, "villager": 3})
         wolves = self.players_with("werewolf")
         targets = [player for player in server.game["players"] if not server.has_property(player, "isWolf")]
         server.submit_action(wolves[0], targets[0]["id"])
@@ -203,7 +229,7 @@ class PythonGameTests(unittest.TestCase):
 
     def test_village_wins_as_soon_as_last_werewolf_dies(self):
         self.add_players(4)
-        server.start_game()
+        server.start_game(role_counts={"werewolf": 1, "seer": 1, "villager": 2})
         wolf = self.players_with("werewolf")[0]
         victim = next(player for player in server.game["players"] if player is not wolf and not server.has_role(player, "seer"))
         server.submit_action(wolf, victim["id"])
@@ -222,7 +248,7 @@ class PythonGameTests(unittest.TestCase):
 
     def test_day_vote_requires_every_living_player_and_resolves(self):
         self.add_players(5)
-        server.start_game()
+        server.start_game(role_counts={"werewolf": 1, "seer": 1, "villager": 3})
         wolf = self.players_with("werewolf")[0]
         night_target = next(player for player in server.game["players"] if player is not wolf and not server.has_role(player, "seer"))
         server.submit_action(wolf, night_target["id"])
@@ -317,6 +343,10 @@ class PythonGameTests(unittest.TestCase):
         self.assertEqual(players[1]["role"], "thief")
         self.assertEqual(server.player_state(players[2])["self"]["roleInfo"][0]["name"], "Ziener")
         self.assertEqual(server.player_state(players[1])["self"]["roleInfo"][0]["name"], "Dief")
+        server.set_phase("night_wolves")
+        self.assertTrue(server.is_active_seer(players[2]))
+        self.assertGreater(len(server.available_targets(players[2])), 0)
+        self.assertIsNone(server.special_action_state(players[1]))
 
     def test_doppelganger_copies_main_role_without_changing_target(self):
         players = self.add_players(5)
@@ -343,6 +373,30 @@ class PythonGameTests(unittest.TestCase):
         self.assertEqual(players[1]["role"], "seer")
         self.assertIsNone(server.special_action_state(players[2]))
         self.assertTrue(any("Kopieert Player 1: Ziener" in entry for entry in server.game["narratorLog"]))
+
+    def test_thief_keeps_consumed_resources_with_stolen_role_card(self):
+        players = self.add_players(5)
+        roles = ("werewolf", "seer", "witch", "thief", "villager")
+        for player, role_id in zip(players, roles):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        server.game["round"] = 1
+        server.game["seerWasAssigned"] = True
+        server.game["thiefActors"] = [players[3]["id"]]
+        server.submit_action(players[0], players[4]["id"])
+        server.submit_action(players[1], players[0]["id"])
+        server.submit_special_action(players[2], {"choice": "revive"})
+        server.submit_special_action(players[3], {"targetId": players[2]["id"]})
+
+        server.advance_game()
+
+        self.assertEqual(players[3]["role"], "witch")
+        self.assertTrue(players[3]["witchReviveUsed"])
+        self.assertEqual(players[2]["role"], "thief")
+        server.set_phase("night_wolves")
+        stolen_witch = server.special_action_state(players[3])
+        self.assertFalse(stolen_witch["canRevive"])
+        self.assertTrue(stolen_witch["canKill"])
 
     def test_doppelganger_resolves_before_thief_swap(self):
         players = self.add_players(5)

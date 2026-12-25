@@ -174,20 +174,30 @@ function populateAutomaticRoles() {
   if (latestPlayerCount > 0) {
     const wolves = Math.max(1, Math.min(Math.floor((latestPlayerCount - 1) / 2), Math.round(latestPlayerCount / 4)));
     selectedRoleCounts.werewolf = wolves;
-    selectedRoleCounts.seer = latestPlayerCount >= 4 ? 1 : 0;
-    selectedRoleCounts.villager = latestPlayerCount - wolves - selectedRoleCounts.seer;
-    if (document.querySelector("#dual-role-mode").checked) {
-      const wolfAbilities = ["alpha_werewolf", "mystic_wolf", "omega_wolf", "wolf_cub"];
-      for (let index = 0; index < wolves; index += 1) {
-        const roleId = wolfAbilities[index % wolfAbilities.length];
-        selectedRoleCounts[roleId] = (selectedRoleCounts[roleId] || 0) + 1;
-      }
-      const villageCount = latestPlayerCount - wolves;
-      const villageAbilities = ["doctor", "hunter", "mason", "lawyer", "old_crone", "lycan", "mortician", "villager"];
-      for (let index = 0; index < villageCount; index += 1) {
-        const roleId = villageAbilities[index % villageAbilities.length];
-        selectedRoleCounts[roleId] = (selectedRoleCounts[roleId] || 0) + 1;
-      }
+    let remaining = latestPlayerCount - wolves;
+    const priority = [
+      "seer", ...(latestPlayerCount >= 6 ? ["cupid"] : []), "doctor", "guardian_angel", "witch",
+      "doppelganger", "thief", "necromancer", "hierophant", "mortician", "apprentice_seer",
+      "lycan", "fool", "tanner", "minion",
+    ];
+    for (const roleId of priority) {
+      if (!remaining) break;
+      if (!availableRoles.some((role) => role.id === roleId)) continue;
+      selectedRoleCounts[roleId] = (selectedRoleCounts[roleId] || 0) + 1;
+      remaining -= 1;
+    }
+    if (remaining >= 2 && availableRoles.some((role) => role.id === "mason")) {
+      selectedRoleCounts.mason = 2;
+      remaining -= 2;
+    }
+    const repeatRoles = ["doctor", "guardian_angel", "seer", "lycan", "hierophant", "mortician"];
+    for (let index = 0; remaining > 0; index += 1) {
+      const roleId = repeatRoles[index % repeatRoles.length];
+      selectedRoleCounts[roleId] = (selectedRoleCounts[roleId] || 0) + 1;
+      remaining -= 1;
+    }
+    if (document.querySelector("#dual-role-mode").checked && selectedRoleCounts.sheriff !== undefined) {
+      selectedRoleCounts.sheriff = latestPlayerCount;
     }
   }
   renderRolePicker();

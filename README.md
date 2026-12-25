@@ -120,18 +120,15 @@ SHOW_ALL_ADDRESSES=1 npm start
 
 ## Role catalogue
 
-The host can assign all 49 playable roles, including the fully automated Thief card-swap variant. The Moderator is represented by the host controller, duplicate entries for Priest and Poisoner are included only once, and entries for which the source provides no usable rules are omitted.
+The catalogue documents 49 roles, but the Python game setup only offers roles whose complete rules are currently enforced by the server. Newly completed roles become selectable automatically; incomplete roles cannot be submitted through the API either.
 
-The lobby automatically creates a balanced base setup whenever the player count changes. Roughly one quarter of the players become Werewolves, one Village player becomes the Seer, and the remaining players become Villagers. Roles are shuffled and assigned by the server, so the host never chooses which player receives which role. The host can override the suggested role counts before starting.
+The lobby automatically creates a balanced setup whenever the player count changes. Roughly one quarter of the players become Werewolves; every other slot is filled with different fully implemented ability roles before any role is repeated. A plain Villager is used only if no valid implemented ability role can fill a slot. Roles are shuffled and assigned by the server, so the host never chooses which player receives which role. The host can override the suggested role counts before starting.
 
 An optional two-role mode deals two compatible roles to every player. The server refuses cross-team pairs, two conflicting neutral objectives, and known overpowered combinations such as two investigation roles, two protection roles, or two death-revenge roles. Additional roles such as Sheriff and Ghost can be layered onto either main team.
 
 Assignment uses randomized backtracking: an unlucky first pairing is automatically rerolled. The game is rejected only when no complete compatible pairing exists for the selected pool.
 
-Roles are labelled in the host controller as either:
-
-- **Automatic**: the server currently resolves the complete role flow.
-- **Host-assisted**: the role is assignable and its private rules are shown on the player's phone, but the host resolves its special effect.
+Only **Automatic** roles are selectable in the Python controller. Partial and host-assisted roles remain documented in `ROLE_STATUS.md` but are unavailable until their complete flow is implemented.
 
 The automatic MVP flow currently includes:
 

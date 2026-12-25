@@ -164,6 +164,11 @@ DAY_GUIDE_ROLES = {
     "day_vote": ("lawyer", "spellcaster", "sheriff"),
     "day_result": ("scapegoat", "martyr", "hangman", "hunter", "murderer", "alpha_werewolf", "noble"),
 }
+AUTOMATIC_ROLE_PRIORITY = (
+    "seer", "cupid", "doctor", "guardian_angel", "witch", "doppelganger", "thief",
+    "necromancer", "hierophant", "mortician", "apprentice_seer", "lycan", "fool", "tanner", "minion",
+)
+AUTOMATIC_REPEAT_ROLES = ("doctor", "guardian_angel", "seer", "lycan", "hierophant", "mortician")
 
 
 def public_role(role):
@@ -184,6 +189,35 @@ def public_role(role):
 def selectable_roles():
     """Only expose roles whose complete rules are enforced by the Python game."""
     return [role for role in ROLES if role["id"] in FULLY_AUTOMATED_ROLES]
+
+
+def automatic_role_ids(player_count, werewolf_count=None, dual=False):
+    """Build a balanced automatic setup, preferring implemented powers over Villagers."""
+    maximum = max(1, (player_count - 1) // 2)
+    recommended = max(1, int(player_count / 4 + 0.5))
+    try:
+        requested = int(werewolf_count) if werewolf_count else recommended
+    except (TypeError, ValueError):
+        requested = recommended
+    wolf_count = min(max(1, requested), maximum)
+    primary = ["werewolf"] * wolf_count
+    remaining = player_count - wolf_count
+    for role_id in AUTOMATIC_ROLE_PRIORITY:
+        if not remaining:
+            break
+        if role_id == "cupid" and player_count < 6:
+            continue
+        primary.append(role_id)
+        remaining -= 1
+    if remaining >= 2:
+        primary.extend(["mason", "mason"])
+        remaining -= 2
+    repeat_index = 0
+    while remaining:
+        primary.append(AUTOMATIC_REPEAT_ROLES[repeat_index % len(AUTOMATIC_REPEAT_ROLES)])
+        repeat_index += 1
+        remaining -= 1
+    return primary + (["sheriff"] * player_count if dual else [])
 
 
 def roles_compatible(first_id, second_id):
@@ -997,6 +1031,10 @@ def advance_game():
             target = player_by_id(action.get("targetId"))
             if thief and target and action.get("kind") == "thief":
                 thief["role"], target["role"] = target["role"], thief["role"]
+                for resource in (
+                    "witchKillUsed", "witchReviveUsed", "doctorSelfSaveUsed", "necromancerReviveUsed",
+                ):
+                    thief[resource], target[resource] = target.get(resource, False), thief.get(resource, False)
         if revived:
             narrator_log.append(f"Teruggekeerd: {', '.join(player['name'] for player in revived)}.")
         if eliminated:
@@ -1113,14 +1151,7 @@ def start_game(werewolf_count=None, role_counts=None, dual=False):
                 count = 0
             selected.extend([role["id"]] * count)
     if not selected:
-        maximum = max(1, (player_count - 1) // 2)
-        recommended = max(1, int(player_count / 4 + 0.5))
-        try:
-            requested = int(werewolf_count) if werewolf_count else recommended
-        except (TypeError, ValueError):
-            requested = recommended
-        wolf_count = min(max(1, requested), maximum)
-        selected = ["werewolf"] * wolf_count + ["seer"] + ["villager"] * (player_count - wolf_count - 1)
+        selected = automatic_role_ids(player_count, werewolf_count, dual)
     expected = player_count * (2 if dual else 1)
     if len(selected) != expected:
         raise ValueError(f"Choose exactly {expected} roles; currently {len(selected)} are selected.")
