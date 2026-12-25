@@ -89,7 +89,9 @@ function render(state) {
     }));
     const teammates = document.querySelector("#teammates");
     teammates.textContent = state.self.teammates.length
-      ? `${state.self.teammateLabel}: ${state.self.teammates.map((player) => player.name).join(", ")}`
+      ? `${state.self.teammateLabel}: ${state.self.teammates.map((player) => (
+        `${player.name}${player.alive ? "" : " (uitgeschakeld)"}`
+      )).join(", ")}`
       : "";
     updateRoleVisibility();
   } else {

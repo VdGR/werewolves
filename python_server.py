@@ -492,6 +492,8 @@ def player_state(player):
         ]
     private_info = []
     lover = None
+    if player.get("roleChangeNotice") and game["phase"] != "lobby":
+        private_info.append(player["roleChangeNotice"])
     if has_role(player, "hierophant") and game["phase"] != "lobby":
         evil_count = sum(
             candidate["alive"] and any(role["team"] == "werewolf" for role in player_roles(candidate))
@@ -1035,6 +1037,13 @@ def advance_game():
                     "witchKillUsed", "witchReviveUsed", "doctorSelfSaveUsed", "necromancerReviveUsed",
                 ):
                     thief[resource], target[resource] = target.get(resource, False), thief.get(resource, False)
+                thief["roleChangeNotice"] = (
+                    f"Je hebt de rolkaart van {target['name']} gestolen. "
+                    f"Je nieuwe rol is {DUTCH_ROLES[thief['role']][0]}."
+                )
+                target["roleChangeNotice"] = (
+                    "Je rolkaart is gestolen. Je bent nu de Dief en kunt niet opnieuw stelen."
+                )
         if revived:
             narrator_log.append(f"Teruggekeerd: {', '.join(player['name'] for player in revived)}.")
         if eliminated:
@@ -1184,6 +1193,7 @@ def start_game(werewolf_count=None, role_counts=None, dual=False):
         player["witchReviveUsed"] = False
         player["doctorSelfSaveUsed"] = False
         player["necromancerReviveUsed"] = False
+        player["roleChangeNotice"] = None
     game.update({"dualRoleMode": dual, "round": 1, "winner": None, "pendingNightVictimId": None})
     game["seerWasAssigned"] = any("seer" in assignment for assignment in assignments)
     game["specialWinners"] = []
@@ -1215,6 +1225,7 @@ def prepare_rematch():
         player["witchReviveUsed"] = False
         player["doctorSelfSaveUsed"] = False
         player["necromancerReviveUsed"] = False
+        player["roleChangeNotice"] = None
     broadcast()
 
 

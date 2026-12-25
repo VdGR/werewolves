@@ -343,6 +343,13 @@ class PythonGameTests(unittest.TestCase):
         self.assertEqual(players[1]["role"], "thief")
         self.assertEqual(server.player_state(players[2])["self"]["roleInfo"][0]["name"], "Ziener")
         self.assertEqual(server.player_state(players[1])["self"]["roleInfo"][0]["name"], "Dief")
+        thief_notice = server.player_state(players[2])["self"]["privateInfo"][0]
+        robbed_notice = server.player_state(players[1])["self"]["privateInfo"][0]
+        self.assertIn("rolkaart van Player 1 gestolen", thief_notice)
+        self.assertIn("Je nieuwe rol is Ziener", thief_notice)
+        self.assertIn("Je rolkaart is gestolen", robbed_notice)
+        self.assertIn("kunt niet opnieuw stelen", robbed_notice)
+        self.assertNotIn(players[2]["name"], robbed_notice)
         server.set_phase("night_wolves")
         self.assertTrue(server.is_active_seer(players[2]))
         self.assertGreater(len(server.available_targets(players[2])), 0)
@@ -664,6 +671,23 @@ class PythonGameTests(unittest.TestCase):
 
         server.game["lastEvent"] = {"type": "death", "playerId": players[5]["id"], "message": "nacht"}
         self.assertIn("nachtelijke aanval", server.player_state(players[3])["self"]["privateInfo"][0])
+
+    def test_werewolves_and_minion_know_the_complete_pack(self):
+        players = self.add_players(6)
+        roles = ("werewolf", "werewolf", "minion", "seer", "doctor", "guardian_angel")
+        for player, role_id in zip(players, roles):
+            player["role"] = role_id
+        server.game["phase"] = "night_wolves"
+        players[1]["alive"] = False
+
+        first_wolf_pack = server.player_state(players[0])["self"]["teammates"]
+        self.assertEqual(first_wolf_pack, [{"name": players[1]["name"], "alive": False}])
+        minion_pack = server.player_state(players[2])["self"]["teammates"]
+        self.assertEqual(
+            minion_pack,
+            [{"name": players[0]["name"], "alive": True}, {"name": players[1]["name"], "alive": False}],
+        )
+        self.assertEqual(server.player_state(players[3])["self"]["teammates"], [])
 
     def test_apprentice_seer_activates_after_seer_dies(self):
         players = self.add_players(4)
